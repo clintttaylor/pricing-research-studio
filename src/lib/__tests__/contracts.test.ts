@@ -46,10 +46,13 @@ describe("public routes and client address", () => {
       "/llms.txt",
       "/api/survey/start",
       "/api/health",
+      "/login",
+      "/signup",
     ]) {
       expect(isUnauthenticatedPublicPath(path)).toBe(true);
     }
     expect(isUnauthenticatedPublicPath("/studies")).toBe(false);
+    expect(isUnauthenticatedPublicPath("/api/auth/me")).toBe(false);
   });
 
   it("prefers cf-connecting-ip over x-forwarded-for", () => {

@@ -5,6 +5,8 @@ const PUBLIC_EXACT = new Set([
   "/pricing",
   "/llms.txt",
   "/api/health",
+  "/login",
+  "/signup",
 ]);
 
 const PUBLIC_PREFIXES = [
