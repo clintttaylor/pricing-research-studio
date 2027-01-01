@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
@@ -19,6 +20,14 @@ export default function HomePage() {
             an acceptable price band, and a revenue view. Bring Your Own Panel. No panel fees from
             Pricing Research Studio.
           </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href="/calculator" className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white">
+              Free pricing calculator
+            </Link>
+            <Link href="/guides/panels" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium">
+              Panel setup guides
+            </Link>
+          </div>
         </section>
 
         <section className="grid gap-6 md:grid-cols-3">
