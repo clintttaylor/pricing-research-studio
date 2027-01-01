@@ -1,0 +1,317 @@
+{
+  "ran_at": "2027-01-01",
+  "generator": "python-numpy-independent",
+  "quick_mode": false,
+  "datasets": {
+    "S1": {
+      "n": 500,
+      "construction": "log-normal WTP median 40, sigma 0.35"
+    },
+    "S2": {
+      "n": 1000,
+      "construction": "70% median 40, 30% median 70, subgroup labels"
+    },
+    "S3": {
+      "n": [
+        40,
+        20
+      ],
+      "construction": "small-sample cuts of S1"
+    },
+    "S4": {
+      "n_base": 500,
+      "construction": "noisy and outlier-injected"
+    },
+    "S5": {
+      "n_base": 500,
+      "construction": "speeders and duplicates"
+    },
+    "S6": {
+      "n": 1000,
+      "construction": "GG known demand, 7-price and 9-price ladders"
+    },
+    "S7": {
+      "n": 1000,
+      "construction": "25 planted non-monotonic full-ladder respondents"
+    },
+    "S8": {
+      "n": 10,
+      "construction": "hand-worked round prices"
+    }
+  },
+  "s1": {
+    "vw_original": {
+      "n": 500,
+      "convention": "original",
+      "pmc": 23.093237507229837,
+      "pme": 52.86191164381914,
+      "opp": 32.73871692868994,
+      "idp": 36.950765681016705,
+      "pmc_crossings": [
+        23.093237507229837
+      ],
+      "pme_crossings": [
+        52.86191164381914
+      ],
+      "opp_crossings": [
+        32.73871692868994
+      ],
+      "idp_crossings": [
+        36.93874564372646,
+        36.96278571830694
+      ]
+    },
+    "vw_narrower": {
+      "n": 500,
+      "convention": "narrower",
+      "pmc": 27.944437426312856,
+      "pme": 42.32010771754445,
+      "opp": 32.73871692868994,
+      "idp": 36.950765681016705,
+      "pmc_crossings": [
+        27.944437426312856
+      ],
+      "pme_crossings": [
+        42.30942709614504,
+        42.33078833894386
+      ],
+      "opp_crossings": [
+        32.73871692868994
+      ],
+      "idp_crossings": [
+        36.93874564372646,
+        36.96278571830694
+      ]
+    },
+    "nms": {
+      "optimal_trial_price": 34.354111392587164,
+      "optimal_revenue_price": 42.454736925962,
+      "plateau": {
+        "from": 40.21102477684119,
+        "to": 45.31669716857109
+      }
+    },
+    "bootstrap_90": {
+      "pmc": {
+        "low": 22.543109079760185,
+        "high": 23.80044860318965
+      },
+      "pme": {
+        "low": 51.345476907283526,
+        "high": 54.134013021163064
+      },
+      "opp": {
+        "low": 31.399352512264844,
+        "high": 34.458867750057436
+      },
+      "idp": {
+        "low": 35.911335762750944,
+        "high": 37.87135930738867
+      },
+      "nms_optimal_trial_price": {
+        "low": 32.32843791213778,
+        "high": 36.8292302535968
+      },
+      "nms_optimal_revenue_price": {
+        "low": 41.01459423369586,
+        "high": 44.53075128217977
+      },
+      "replicates": 1000,
+      "level": 0.9,
+      "seed": 3429442451
+    },
+    "determinism_repeats": 10,
+    "determinism_identical": true
+  },
+  "s2": {
+    "vw": {
+      "n": 1000,
+      "convention": "original",
+      "pmc": 26.955769035805364,
+      "pme": 61.36480880437093,
+      "opp": 38.71321139918563,
+      "idp": 43.226868833069595,
+      "pmc_crossings": [
+        26.955769035805364
+      ],
+      "pme_crossings": [
+        61.36480880437093
+      ],
+      "opp_crossings": [
+        38.71321139918563
+      ],
+      "idp_crossings": [
+        43.226868833069595
+      ]
+    },
+    "nms": {
+      "optimal_trial_price": 38.90112296514233,
+      "optimal_revenue_price": 49.54858579103053,
+      "plateau": {
+        "from": 46.7268882107835,
+        "to": 55.16256623330427
+      }
+    },
+    "smb_n": 700,
+    "enterprise_n": 300,
+    "smb_opp": 31.911969771253258,
+    "enterprise_opp": 58.21701549401577
+  },
+  "s3": {
+    "n40_ci_shown": true,
+    "n20_ci_suppressed": true,
+    "n40_opp": 33.55514414567526,
+    "n20_opp": 39.91197271418186
+  },
+  "s4_qc": {
+    "imported": 533,
+    "valid": 510,
+    "excluded_incomplete": "6 of 6 planted",
+    "excluded_invalid_value": "2 of 2 planted",
+    "excluded_out_of_order": "15 of 15 planted",
+    "planted_outliers_soft_flagged": "10 of 10 planted",
+    "unplanted_tail_respondents_flagged": 5,
+    "soft_flagged_outliers_total": 15,
+    "note": "Soft flags keep respondents in the default analysis. Counts are exact for this synthetic set and are not a general fraud-detection rate."
+  },
+  "s5_qc": {
+    "speeders_soft_flagged": "12 of 12 planted, plus any unplanted durations below 0.35x median",
+    "speeders_soft_flagged_count": 12,
+    "duplicate_ids_later_attempts": "5 of 5 planted",
+    "duplicate_fingerprints_soft_flagged": "4 of 4 planted",
+    "note": "Speeders and duplicate fingerprints are soft flags. Later duplicate IDs are hard exclusions. These are exact synthetic counts, not a claim of complete fraud detection."
+  },
+  "s6_gg": {
+    "staircase_recovered_7": "1000 of 1000 simulated respondents",
+    "staircase_recovered_9": "1000 of 1000 simulated respondents",
+    "demand_7": [
+      0.956,
+      0.794,
+      0.584,
+      0.406,
+      0.252,
+      0.11,
+      0.032
+    ],
+    "known_demand_7": [
+      0.956,
+      0.794,
+      0.584,
+      0.406,
+      0.252,
+      0.11,
+      0.032
+    ],
+    "demand_max_abs_diff_7": 0.0,
+    "revenue_maximizing_price_7": 35,
+    "elasticity_7": [
+      -0.5554285714285712,
+      -1.219158200290276,
+      -1.7979797979797973,
+      -2.808510638297873,
+      -3.791896869244936,
+      -4.943661971830986
+    ],
+    "revenue_maximizing_price_9": 40
+  },
+  "s7_smoothing": {
+    "planted_non_monotonic": 25,
+    "flagged_non_monotonic": 25,
+    "raw_demand": [
+      0.931,
+      0.774,
+      0.569,
+      0.394,
+      0.27,
+      0.131,
+      0.056
+    ],
+    "smoothed_demand": [
+      0.931,
+      0.774,
+      0.569,
+      0.394,
+      0.27,
+      0.131,
+      0.056
+    ],
+    "raw_upward_steps": 0
+  },
+  "s8_hand": {
+    "vw_original": {
+      "n": 10,
+      "convention": "original",
+      "pmc": 22.5,
+      "pme": 42.5,
+      "opp": 32.5,
+      "idp": 32.5,
+      "pmc_crossings": [
+        22.5
+      ],
+      "pme_crossings": [
+        42.5
+      ],
+      "opp_crossings": [
+        30.0,
+        35.0
+      ],
+      "idp_crossings": [
+        32.5
+      ]
+    },
+    "vw_narrower": {
+      "n": 10,
+      "convention": "narrower",
+      "pmc": 27.5,
+      "pme": 37.5,
+      "opp": 32.5,
+      "idp": 32.5,
+      "pmc_crossings": [
+        27.5
+      ],
+      "pme_crossings": [
+        37.5
+      ],
+      "opp_crossings": [
+        30.0,
+        35.0
+      ],
+      "idp_crossings": [
+        32.5
+      ]
+    }
+  },
+  "nms_weight_peaks": {
+    "default": 42.454736925962,
+    "opinionx": 42.591217258761915,
+    "top_weighted": 42.43206745099178
+  },
+  "coverage": {
+    "studies": 1000,
+    "n_per_study": 300,
+    "replicates": 1000,
+    "reference": {
+      "opp": 33.379515075705775,
+      "pmc": 23.21517480083225,
+      "pme": 53.32347308250696,
+      "idp": 37.090299711859515,
+      "nms_optimal_revenue_price": 41.23493995269021,
+      "population_n": 200000
+    },
+    "coverage_90": {
+      "opp": 893,
+      "pmc": 887,
+      "nms_optimal_revenue_price": 894
+    },
+    "coverage_95": {
+      "opp": 940,
+      "pmc": 946,
+      "nms_optimal_revenue_price": 948
+    }
+  },
+  "notes": [
+    "This benchmark uses synthetic respondents with known construction. It checks recovery, interpolation, QC counts, and bootstrap coverage.",
+    "QC figures are exact counts on planted synthetic problems. They are not a general fraud-detection rate.",
+    "Bootstrap coverage is the share of simulated 90% or 95% intervals that contain the large-sample reference value."
+  ]
+}

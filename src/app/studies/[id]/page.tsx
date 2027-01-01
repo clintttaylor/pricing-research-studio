@@ -35,6 +35,11 @@ export default async function StudyDetailPage({ params }: { params: Promise<{ id
         <div className="mt-6">
           <StudyControls studyId={study.id} status={study.status} studyCode={study.studyCode} />
         </div>
+        <p className="mt-4">
+          <Link href={`/studies/${study.id}/results`} className="text-sm text-teal-700 hover:underline">
+            Open results
+          </Link>
+        </p>
         {study.status === "draft" || study.status === "paused" ? (
           <div className="mt-8">
             <StudyForm

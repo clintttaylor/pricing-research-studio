@@ -40,5 +40,15 @@ jobs:
       - name: Test
         run: npx vitest run
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python benchmark dependencies
+        run: python3 -m pip install numpy pandas
+
+      - name: Methodology benchmark
+        run: python3 benchmarks/python_ground_truth.py
+
       - name: Build
         run: npm run build

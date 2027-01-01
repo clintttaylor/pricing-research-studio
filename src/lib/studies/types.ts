@@ -116,6 +116,30 @@ export interface WorkspaceRecord {
   id: string;
   name: string;
   plan: "free" | "per_study" | "team" | "agency";
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  billingInterval?: "month" | "year" | null;
+  subscriptionStatus?: string;
+  seatLimit?: number;
+}
+
+export interface ShareLinkRecord {
+  id: string;
+  studyId: string;
+  tokenHash: string;
+  createdBy: string;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface AnalysisSnapshotRecord {
+  id: string;
+  studyId: string;
+  snapshotHash: string;
+  settingsHash: string;
+  mode: string;
+  result: unknown;
+  createdAt: string;
 }
 
 export interface AuthSessionRecord {

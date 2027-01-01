@@ -26,6 +26,15 @@ export function SiteHeader() {
           <Link href="/calculator" className="hover:text-slate-900">
             Calculator
           </Link>
+          <Link href="/methodology" className="hover:text-slate-900">
+            Methodology
+          </Link>
+          <Link href="/pricing" className="hover:text-slate-900">
+            Pricing
+          </Link>
+          <Link href="/help" className="hover:text-slate-900">
+            Help
+          </Link>
           <Link href="/guides/panels" className="hover:text-slate-900">
             Panel guides
           </Link>

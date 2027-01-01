@@ -12,6 +12,9 @@ export function buildLlmsText(origin: string): string {
 - [Free pricing calculator](${origin}/calculator): Browser-based Van Westendorp and Newton-Miller-Smith calculator
 - [Panel setup guides](${origin}/guides/panels): BYOP setup for Prolific, CloudResearch Connect, Cint Exchange/Lucid, PureSpectrum, Dynata, Toluna, and Bilendi/Maximiles
 - [Bring your own panel](${origin}/help/byop): Entry URLs, five disposition redirects, and provider guides
+- [Methodology](${origin}/methodology): Exact formulas, NMS weights, QC rules, and the independent Python/NumPy benchmark
+- [Pricing](${origin}/pricing): Free, Per-Study, Team, and Agency plans
+- [Help center](${origin}/help): Getting started, exports, BYOP, and FAQ
 
 ## Part of Market Research Suite
 

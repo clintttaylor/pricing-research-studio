@@ -12,17 +12,23 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "benchmark": "python3 benchmarks/python_ground_truth.py"
   },
   "dependencies": {
+    "jszip": "^3.10.2",
     "next": "16.1.1",
+    "pdfkit": "^0.22.0",
     "pg": "^8.16.3",
+    "pptxgenjs": "^4.0.1",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22",
+    "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.16.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",

@@ -15,6 +15,9 @@ const PUBLIC_PREFIXES = [
   "/guides/panels",
   "/help/",
   "/api/survey/",
+  "/api/share/",
+  "/api/stripe/",
+  "/methodology/",
 ];
 
 export function isUnauthenticatedPublicPath(pathname: string): boolean {
