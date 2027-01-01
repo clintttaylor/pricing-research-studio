@@ -1,0 +1,71 @@
+name: prs
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pricing-research-studio:${APP_TAG:-local}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      DATABASE_URL: postgres://prs:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/prs
+      PRELAUNCH_NOINDEX: ${PRELAUNCH_NOINDEX:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    expose:
+      - "3000"
+    mem_limit: 768m
+    cpus: 1.0
+    command: ["sh", "-c", "node scripts/migrate.mjs && node server.js"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prs
+      POSTGRES_DB: prs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 384m
+    cpus: 0.50
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prs -d prs"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - app
+    mem_limit: 64m
+    cpus: 0.10
+
+volumes:
+  pgdata:
