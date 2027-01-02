@@ -1,7 +1,9 @@
 import type {
+  AnalysisSnapshotRecord,
   AuthSessionRecord,
   ByopEventRecord,
   RespondentSessionRecord,
+  ShareLinkRecord,
   StudyRecord,
   UserRecord,
   WorkspaceRecord,
@@ -18,6 +20,11 @@ export interface MemoryState {
   sessions: Map<string, RespondentSessionRecord>;
   sessionsByToken: Map<string, string>;
   events: ByopEventRecord[];
+  snapshots: Map<string, AnalysisSnapshotRecord>;
+  shareLinks: Map<string, ShareLinkRecord>;
+  shareLinksByHash: Map<string, string>;
+  studyPurchases: Set<string>;
+  deckExports: Array<{ userId: string; createdAt: number }>;
 }
 
 const globalStore = globalThis as unknown as { prsMemory?: MemoryState };
@@ -35,6 +42,11 @@ export function memoryState(): MemoryState {
       sessions: new Map(),
       sessionsByToken: new Map(),
       events: [],
+      snapshots: new Map(),
+      shareLinks: new Map(),
+      shareLinksByHash: new Map(),
+      studyPurchases: new Set(),
+      deckExports: [],
     };
   }
   return globalStore.prsMemory;

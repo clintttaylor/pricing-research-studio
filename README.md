@@ -50,3 +50,15 @@ The pricing engine in `src/lib/pricing/` implements the approved MVP defaults: o
 Workspace study authoring lives at `/studies`. Respondents open `/s/{studyCode}` with no login. Bring Your Own Panel uses the five standard disposition redirects. Public panel guides are at `/guides/panels`. The free browser calculator is at `/calculator`.
 
 Apply `db/migrations/002_study_authoring_byop.sql` after the initial schema. If `DATABASE_URL` is unset, local development uses an in-memory store.
+
+## Results, decks, and billing
+
+Study results live at `/studies/{id}/results`. Paid studies can download 8-slide PPTX and PDF decks. Team and Agency workspaces can create revocable read-only `/share/{shareToken}` links. Public pages include `/methodology`, `/help`, and `/pricing`. Stripe Checkout uses `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` when those environment variables are set.
+
+Apply `db/migrations/003_results_share_billing.sql` after the study-authoring schema.
+
+Run the independent methodology benchmark with:
+
+```bash
+python3 benchmarks/python_ground_truth.py
+```

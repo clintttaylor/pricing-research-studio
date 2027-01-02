@@ -3,9 +3,11 @@ import { databaseConfigured, sql } from "@/lib/db";
 import { parseByop } from "@/lib/byop";
 import { generateId } from "@/lib/ids";
 import type {
+  AnalysisSnapshotRecord,
   AuthSessionRecord,
   ByopEventRecord,
   RespondentSessionRecord,
+  ShareLinkRecord,
   StudyRecord,
   UserRecord,
   WorkspaceRecord,
@@ -236,7 +238,20 @@ export async function workspaceForUser(userId: string): Promise<WorkspaceRecord 
   );
   const row = rows[0];
   if (!row) return null;
-  return { id: String(row.id), name: String(row.name), plan: row.plan as WorkspaceRecord["plan"] };
+  return mapWorkspace(row);
+}
+
+function mapWorkspace(row: Record<string, unknown>): WorkspaceRecord {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    plan: row.plan as WorkspaceRecord["plan"],
+    stripeCustomerId: row.stripe_customer_id == null ? null : String(row.stripe_customer_id),
+    stripeSubscriptionId: row.stripe_subscription_id == null ? null : String(row.stripe_subscription_id),
+    billingInterval: (row.billing_interval as WorkspaceRecord["billingInterval"]) ?? null,
+    subscriptionStatus: String(row.subscription_status ?? "none"),
+    seatLimit: Number(row.seat_limit ?? 1),
+  };
 }
 
 export async function insertStudy(study: StudyRecord): Promise<void> {
@@ -538,5 +553,194 @@ export async function getWorkspace(id: string): Promise<WorkspaceRecord | null> 
   const rows = await sql<Record<string, unknown>>(`select * from workspaces where id = $1`, [id]);
   const row = rows[0];
   if (!row) return null;
-  return { id: String(row.id), name: String(row.name), plan: row.plan as WorkspaceRecord["plan"] };
+  return mapWorkspace(row);
+}
+
+export async function updateWorkspaceBilling(
+  workspaceId: string,
+  patch: Partial<WorkspaceRecord>,
+): Promise<WorkspaceRecord | null> {
+  const current = await getWorkspace(workspaceId);
+  if (!current) return null;
+  const next: WorkspaceRecord = { ...current, ...patch };
+  if (!databaseConfigured()) {
+    memoryState().workspaces.set(workspaceId, next);
+    return next;
+  }
+  await sql(
+    `update workspaces set plan=$2, billing_interval=$3, subscription_status=$4,
+      stripe_customer_id=$5, stripe_subscription_id=$6, seat_limit=$7
+     where id=$1`,
+    [
+      workspaceId,
+      next.plan,
+      next.billingInterval ?? null,
+      next.subscriptionStatus ?? "none",
+      next.stripeCustomerId ?? null,
+      next.stripeSubscriptionId ?? null,
+      next.seatLimit ?? 1,
+    ],
+  );
+  return next;
+}
+
+export async function findWorkspaceByStripeCustomer(customerId: string): Promise<WorkspaceRecord | null> {
+  if (!databaseConfigured()) {
+    return [...memoryState().workspaces.values()].find((row) => row.stripeCustomerId === customerId) ?? null;
+  }
+  const rows = await sql<Record<string, unknown>>(
+    `select * from workspaces where stripe_customer_id = $1 limit 1`,
+    [customerId],
+  );
+  return rows[0] ? mapWorkspace(rows[0]) : null;
+}
+
+export async function putAnalysisSnapshot(record: AnalysisSnapshotRecord): Promise<void> {
+  if (!databaseConfigured()) {
+    memoryState().snapshots.set(`${record.studyId}::${record.snapshotHash}::${record.settingsHash}`, record);
+    memoryState().snapshots.set(record.studyId, record);
+    return;
+  }
+  await sql(
+    `insert into analysis_snapshots (id, study_id, snapshot_hash, settings_hash, mode, result)
+     values ($1,$2,$3,$4,$5,$6::jsonb)
+     on conflict (study_id, snapshot_hash, settings_hash)
+     do update set result = excluded.result, created_at = now()`,
+    [record.id, record.studyId, record.snapshotHash, record.settingsHash, record.mode, JSON.stringify(record.result)],
+  );
+}
+
+export async function getAnalysisSnapshot(
+  studyId: string,
+  snapshotHash: string,
+  settingsHash: string,
+): Promise<AnalysisSnapshotRecord | null> {
+  if (!databaseConfigured()) {
+    return memoryState().snapshots.get(`${studyId}::${snapshotHash}::${settingsHash}`) ?? null;
+  }
+  const rows = await sql<Record<string, unknown>>(
+    `select * from analysis_snapshots where study_id=$1 and snapshot_hash=$2 and settings_hash=$3`,
+    [studyId, snapshotHash, settingsHash],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    studyId: String(row.study_id),
+    snapshotHash: String(row.snapshot_hash),
+    settingsHash: String(row.settings_hash),
+    mode: String(row.mode),
+    result: asJson(row.result, {}),
+    createdAt: String(row.created_at),
+  };
+}
+
+export async function insertShareLink(record: ShareLinkRecord): Promise<void> {
+  if (!databaseConfigured()) {
+    memoryState().shareLinks.set(record.id, record);
+    memoryState().shareLinksByHash.set(record.tokenHash, record.id);
+    return;
+  }
+  await sql(
+    `insert into share_links (id, study_id, token_hash, created_by, revoked_at, created_at)
+     values ($1,$2,$3,$4,$5,$6)`,
+    [record.id, record.studyId, record.tokenHash, record.createdBy, record.revokedAt, record.createdAt],
+  );
+}
+
+export async function listShareLinks(studyId: string): Promise<ShareLinkRecord[]> {
+  if (!databaseConfigured()) {
+    return [...memoryState().shareLinks.values()].filter((row) => row.studyId === studyId);
+  }
+  const rows = await sql<Record<string, unknown>>(
+    `select * from share_links where study_id = $1 order by created_at desc`,
+    [studyId],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    studyId: String(row.study_id),
+    tokenHash: String(row.token_hash),
+    createdBy: String(row.created_by),
+    revokedAt: row.revoked_at ? String(row.revoked_at) : null,
+    createdAt: String(row.created_at),
+  }));
+}
+
+export async function findShareLinkByTokenHash(tokenHash: string): Promise<ShareLinkRecord | null> {
+  if (!databaseConfigured()) {
+    const id = memoryState().shareLinksByHash.get(tokenHash);
+    return id ? memoryState().shareLinks.get(id) ?? null : null;
+  }
+  const rows = await sql<Record<string, unknown>>(`select * from share_links where token_hash = $1`, [tokenHash]);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    studyId: String(row.study_id),
+    tokenHash: String(row.token_hash),
+    createdBy: String(row.created_by),
+    revokedAt: row.revoked_at ? String(row.revoked_at) : null,
+    createdAt: String(row.created_at),
+  };
+}
+
+export async function revokeShareLink(id: string, studyId: string): Promise<boolean> {
+  const links = await listShareLinks(studyId);
+  const link = links.find((row) => row.id === id);
+  if (!link) return false;
+  const revokedAt = new Date().toISOString();
+  if (!databaseConfigured()) {
+    memoryState().shareLinks.set(id, { ...link, revokedAt });
+    return true;
+  }
+  await sql(`update share_links set revoked_at = now() where id = $1 and study_id = $2`, [id, studyId]);
+  return true;
+}
+
+export async function markStudyPurchased(workspaceId: string, studyId: string, stripeSessionId: string | null): Promise<void> {
+  if (!databaseConfigured()) {
+    memoryState().studyPurchases.add(studyId);
+    return;
+  }
+  await sql(
+    `insert into study_purchases (id, workspace_id, study_id, stripe_session_id, status)
+     values ($1,$2,$3,$4,'paid')
+     on conflict (stripe_session_id) do nothing`,
+    [`buy_${studyId}`, workspaceId, studyId, stripeSessionId],
+  );
+}
+
+export async function isStudyPurchased(studyId: string): Promise<boolean> {
+  if (!databaseConfigured()) return memoryState().studyPurchases.has(studyId);
+  const rows = await sql<{ id: string }>(
+    `select id from study_purchases where study_id = $1 and status = 'paid' limit 1`,
+    [studyId],
+  );
+  return rows.length > 0;
+}
+
+export async function recordDeckExport(userId: string, studyId: string, format: string): Promise<void> {
+  if (!databaseConfigured()) {
+    memoryState().deckExports.push({ userId, createdAt: Date.now() });
+    return;
+  }
+  await sql(`insert into deck_export_events (id, user_id, study_id, format) values ($1,$2,$3,$4)`, [
+    `dex_${Date.now()}_${Math.random().toString(16).slice(2)}`,
+    userId,
+    studyId,
+    format,
+  ]);
+}
+
+export async function countRecentDeckExports(userId: string, windowMs = 60 * 60 * 1000): Promise<number> {
+  if (!databaseConfigured()) {
+    const cutoff = Date.now() - windowMs;
+    return memoryState().deckExports.filter((row) => row.userId === userId && row.createdAt >= cutoff).length;
+  }
+  const rows = await sql<{ count: string }>(
+    `select count(*)::text as count from deck_export_events
+     where user_id = $1 and created_at > now() - interval '1 hour'`,
+    [userId],
+  );
+  return Number(rows[0]?.count ?? 0);
 }

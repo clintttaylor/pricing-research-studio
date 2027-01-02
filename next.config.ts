@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "pdfkit", "pptxgenjs", "stripe", "jszip"],
   async headers() {
     const sensitive = [
       { key: "Referrer-Policy", value: "no-referrer" },
