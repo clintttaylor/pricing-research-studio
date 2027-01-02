@@ -1,5 +1,5 @@
 {
-  "ran_at": "2027-01-01",
+  "ran_at": "2027-01-02",
   "generator": "python-numpy-independent",
   "quick_mode": false,
   "datasets": {
@@ -93,32 +93,32 @@
     },
     "bootstrap_90": {
       "pmc": {
-        "low": 22.543109079760185,
-        "high": 23.80044860318965
+        "low": 22.442384150410504,
+        "high": 23.823866961671065
       },
       "pme": {
-        "low": 51.345476907283526,
-        "high": 54.134013021163064
+        "low": 50.87282960037852,
+        "high": 54.11458603807074
       },
       "opp": {
-        "low": 31.399352512264844,
-        "high": 34.458867750057436
+        "low": 31.364472132047375,
+        "high": 34.47483185682666
       },
       "idp": {
-        "low": 35.911335762750944,
-        "high": 37.87135930738867
+        "low": 35.78509649190247,
+        "high": 37.88734959177142
       },
       "nms_optimal_trial_price": {
-        "low": 32.32843791213778,
-        "high": 36.8292302535968
+        "low": 32.3123921240796,
+        "high": 36.81249422226271
       },
       "nms_optimal_revenue_price": {
-        "low": 41.01459423369586,
-        "high": 44.53075128217977
+        "low": 41.01490408141319,
+        "high": 44.944281891472784
       },
       "replicates": 1000,
       "level": 0.9,
-      "seed": 3429442451
+      "seed": 1790818982
     },
     "determinism_repeats": 10,
     "determinism_identical": true
@@ -160,8 +160,8 @@
   "s3": {
     "n40_ci_shown": true,
     "n20_ci_suppressed": true,
-    "n40_opp": 33.55514414567526,
-    "n20_opp": 39.91197271418186
+    "n40_opp": 33.30593201732027,
+    "n20_opp": 39.06892271908041
   },
   "s4_qc": {
     "imported": 533,
@@ -291,7 +291,7 @@
     "n_per_study": 300,
     "replicates": 1000,
     "reference": {
-      "opp": 33.379515075705775,
+      "opp": 33.37952658041499,
       "pmc": 23.21517480083225,
       "pme": 53.32347308250696,
       "idp": 37.090299711859515,
@@ -299,15 +299,33 @@
       "population_n": 200000
     },
     "coverage_90": {
-      "opp": 893,
+      "opp": 895,
       "pmc": 887,
       "nms_optimal_revenue_price": 894
     },
     "coverage_95": {
-      "opp": 940,
+      "opp": 941,
       "pmc": 946,
       "nms_optimal_revenue_price": 948
     }
+  },
+  "gg_coverage": {
+    "studies": 80,
+    "coverage_90": 80,
+    "coverage_95": 80,
+    "rule": "discrete GG coverage >= 90%",
+    "passed": true
+  },
+  "seed_fixture": {
+    "canonical": "{\"respondents\":[{\"id\":\"A\",\"prices\":[\"10.00\",\"20.00\",\"30.00\",\"45.00\"]},{\"id\":\"B\",\"prices\":[\"20.00\",\"30.00\",\"40.00\",\"50.00\"]}],\"settings\":{\"B\":1000,\"level\":0.9,\"weights\":\"default\"}}",
+    "seed": 1083488761
+  },
+  "s8_flat_overlap": {
+    "opp_crossings": [
+      30.0,
+      35.0
+    ],
+    "opp": 32.5
   },
   "notes": [
     "This benchmark uses synthetic respondents with known construction. It checks recovery, interpolation, QC counts, and bootstrap coverage.",

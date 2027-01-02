@@ -71,6 +71,7 @@ function samplePayload(): StudyResultsPayload {
         softFlaggedSpeeders: 1,
         softFlaggedOutliers: 2,
         intentHigherAtExpensive: 0,
+        softFlaggedDuplicateFingerprints: 0,
       },
       vanWestendorp: null,
       nms: null,

@@ -11,13 +11,23 @@ import hashlib
 import json
 import math
 import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from multiprocessing import Pool, cpu_count
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
+np = None
+pd = None
+
+
+def load_scientific_stack() -> None:
+    global np, pd
+    import numpy as numpy
+    import pandas as pandas
+
+    np = numpy
+    pd = pandas
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
@@ -29,6 +39,13 @@ SPEEDER_FRACTION = 0.35
 QC_MIN_N = 30
 OUTLIER_IQR = 3.0
 EPS = 1e-12
+GG_ALL_ZERO_REVENUE_NOTE = "Not estimable (0% purchase intent at all tested prices)"
+SEED_FIXTURE_CANONICAL = (
+    '{"respondents":[{"id":"A","prices":["10.00","20.00","30.00","45.00"]},'
+    '{"id":"B","prices":["20.00","30.00","40.00","50.00"]}],'
+    '"settings":{"B":1000,"level":0.9,"weights":"default"}}'
+)
+SEED_FIXTURE_SEED = 1083488761
 
 
 def percentile_type7(values: np.ndarray, p: float) -> float:
@@ -85,7 +102,52 @@ def mulberry32(seed: int):
 
 def sha256_seed(payload: str) -> int:
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    return int(digest[:8], 16)
+    seed = int(digest[:8], 16)
+    return 1 if seed == 0 else seed
+
+
+def utf16_key(value: str) -> bytes:
+    return value.encode("utf-16-be")
+
+
+def price_fixed_2(value: float) -> str:
+    return f"{float(value):.2f}"
+
+
+def canonical_seed_payload(respondents: list[dict], settings: dict) -> str:
+    rows = []
+    for row in sorted(respondents, key=lambda item: utf16_key(str(item["id"]))):
+        item = {"id": str(row["id"])}
+        if "prices" in row:
+            item["prices"] = [price_fixed_2(price) if not isinstance(price, str) else price for price in row["prices"]]
+        if "nmsBargainIntent" in row:
+            item["nmsBargainIntent"] = row["nmsBargainIntent"]
+        if "nmsExpensiveIntent" in row:
+            item["nmsExpensiveIntent"] = row["nmsExpensiveIntent"]
+        if "maxAcceptedIndex" in row:
+            item["maxAcceptedIndex"] = row["maxAcceptedIndex"]
+        rows.append(item)
+    return json.dumps(
+        {"respondents": rows, "settings": settings},
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+
+
+def seed_fixture_payload() -> str:
+    return canonical_seed_payload(
+        [
+            {"id": "B", "prices": ["20.00", "30.00", "40.00", "50.00"]},
+            {"id": "A", "prices": ["10.00", "20.00", "30.00", "45.00"]},
+        ],
+        {"weights": "default", "level": 0.9, "B": 1000},
+    )
+
+
+def mulberry32_draws(seed: int, count: int = 20) -> list[float]:
+    rng = mulberry32(seed)
+    return [rng() for _ in range(count)]
 
 
 @dataclass
@@ -195,21 +257,22 @@ def find_crossings(grid: np.ndarray, curve_a: np.ndarray, curve_b: np.ndarray) -
 
     if grid.size == 0:
         return {"value": None, "crossings": [], "estimable": False}
-    if abs(curve_a[0] - curve_b[0]) <= EPS:
-        push(float(grid[0]))
-    for k in range(len(grid) - 1):
-        d0 = float(curve_a[k] - curve_b[k])
-        d1 = float(curve_a[k + 1] - curve_b[k + 1])
-        if abs(d0) <= EPS and abs(d1) <= EPS:
-            push(float(grid[k]))
-            push(float(grid[k + 1]))
+    diffs = [float(curve_a[i] - curve_b[i]) for i in range(len(grid))]
+    index = 0
+    while index < len(grid):
+        if abs(diffs[index]) <= EPS:
+            end = index
+            while end + 1 < len(grid) and abs(diffs[end + 1]) <= EPS:
+                end += 1
+            push(float(grid[index]))
+            if end > index:
+                push(float(grid[end]))
+            index = end + 1
             continue
-        if abs(d1) <= EPS:
-            push(float(grid[k + 1]))
-            continue
-        if d0 * d1 < 0:
-            price = float(grid[k] - (d0 * (grid[k + 1] - grid[k])) / (d1 - d0))
+        if index + 1 < len(grid) and abs(diffs[index + 1]) > EPS and diffs[index] * diffs[index + 1] < 0:
+            price = float(grid[index] - (diffs[index] * (grid[index + 1] - grid[index])) / (diffs[index + 1] - diffs[index]))
             push(price)
+        index += 1
     if not crossings:
         return {"value": None, "crossings": [], "estimable": False}
     value = median(np.array(crossings))
@@ -245,12 +308,24 @@ def analyze_vw(frame: VwFrame, convention: str = "original", multiplicity: np.nd
 
 
 def trial_probability(price: float, tc: float, ch: float, ex: float, te: float, w_b: float, w_e: float) -> float:
-    if price <= tc or price >= te:
+    if price < tc:
         return 0.0
+    if ch == ex and price == ch:
+        return (w_b + w_e) / 2.0
+    if price >= te:
+        return 0.0
+    if price <= tc:
+        return w_b if tc == ch else 0.0
     if price <= ch:
+        if ch == tc:
+            return w_b
         return w_b * (price - tc) / (ch - tc)
     if price <= ex:
+        if ex == ch:
+            return (w_b + w_e) / 2.0
         return w_b + (w_e - w_b) * (price - ch) / (ex - ch)
+    if te == ex:
+        return 0.0
     return w_e * (te - price) / (te - ex)
 
 
@@ -306,13 +381,12 @@ def analyze_nms(frame: VwFrame, weights: dict[int, float] | None = None, multipl
     revenue = []
     for price in breakpoints:
         p = float(price)
-        share_i = np.zeros(len(people))
-        mid1 = (p > tc) & (p <= ch)
-        mid2 = (p > ch) & (p <= ex)
-        mid3 = (p > ex) & (p < te)
-        share_i[mid1] = w_b[mid1] * (p - tc[mid1]) / (ch[mid1] - tc[mid1])
-        share_i[mid2] = w_b[mid2] + (w_e[mid2] - w_b[mid2]) * (p - ch[mid2]) / (ex[mid2] - ch[mid2])
-        share_i[mid3] = w_e[mid3] * (te[mid3] - p) / (te[mid3] - ex[mid3])
+        share_i = np.array(
+            [
+                trial_probability(p, float(tc[i]), float(ch[i]), float(ex[i]), float(te[i]), float(w_b[i]), float(w_e[i]))
+                for i in range(len(people))
+            ]
+        )
         share = float(np.dot(ww, share_i) / n)
         trial.append(share)
         revenue.append(p * share)
@@ -383,6 +457,12 @@ def analyze_gg(max_accepted: np.ndarray, ladder: list[float], smooth: bool = Fal
         if value > peak_rev + 1e-15:
             peak_rev = value
             peak_price = price
+    all_zero = n > 0 and all(value == 0 for value in revenue)
+    note = None
+    if all_zero:
+        peak_price = None
+        peak_rev = 0.0
+        note = GG_ALL_ZERO_REVENUE_NOTE
     elasticity = []
     for j in range(len(ladder) - 1):
         d0, d1 = used[j], used[j + 1]
@@ -394,7 +474,7 @@ def analyze_gg(max_accepted: np.ndarray, ladder: list[float], smooth: bool = Fal
         elasticity.append(value)
     plateau = [ladder[i] for i, value in enumerate(revenue) if peak_rev > 0 and value >= peak_rev * 0.99]
     edge = None
-    if peak_price in (ladder[0], ladder[-1]):
+    if not all_zero and peak_price in (ladder[0], ladder[-1]):
         edge = "Revenue is still rising at the edge of the tested range. Consider testing lower (or higher) prices."
     return {
         "n": int(n),
@@ -402,10 +482,24 @@ def analyze_gg(max_accepted: np.ndarray, ladder: list[float], smooth: bool = Fal
         "smoothed_demand": used if smooth else None,
         "revenue": revenue,
         "revenue_maximizing_price": peak_price,
+        "revenue_maximizing_price_note": note,
         "elasticity": elasticity,
         "plateau_prices": plateau,
         "edge_warning": edge,
     }
+
+
+def snap_gg_interval(low: float, high: float, ladder: list[float]) -> dict:
+    prices = sorted(ladder)
+    snapped_low = prices[0]
+    for price in prices:
+        if price <= low + 1e-12:
+            snapped_low = price
+    snapped_high = prices[-1]
+    for price in reversed(prices):
+        if price + 1e-12 >= high:
+            snapped_high = price
+    return {"low": snapped_low, "high": snapped_high}
 
 
 def isotonic_non_increasing(values: list[float]) -> list[float]:
@@ -547,10 +641,75 @@ def _vw_peaks_sweep(frame: VwFrame, multiplicity: np.ndarray) -> dict:
     return {"pmc": pmc, "pme": pme, "opp": opp, "idp": idp}
 
 
+def _nms_peaks_direct(frame: VwFrame, multiplicity: np.ndarray, weights: dict[int, float]) -> dict:
+    people = []
+    for i in range(len(frame.too_cheap)):
+        w = float(multiplicity[i])
+        if w == 0 or frame.nms_bargain is None or frame.nms_expensive is None:
+            continue
+        b = int(frame.nms_bargain[i])
+        e = int(frame.nms_expensive[i])
+        if b not in weights or e not in weights:
+            continue
+        people.append(
+            (
+                float(frame.too_cheap[i]),
+                float(frame.bargain[i]),
+                float(frame.expensive[i]),
+                float(frame.too_expensive[i]),
+                weights[b],
+                weights[e],
+                w,
+            )
+        )
+    n = sum(p[6] for p in people)
+    if n == 0:
+        return {"optimal_trial_price": None, "optimal_revenue_price": None}
+    breakpoints = unique_sorted(np.array([price for person in people for price in person[:4]]))
+    trial = []
+    for price in breakpoints:
+        share = 0.0
+        for person in people:
+            share += person[6] * trial_probability(float(price), person[0], person[1], person[2], person[3], person[4], person[5])
+        trial.append(share / n)
+    optimal_trial = None
+    max_trial = -math.inf
+    for price, share in zip(breakpoints, trial):
+        if share > max_trial + 1e-15:
+            max_trial = share
+            optimal_trial = float(price)
+    optimal_revenue = None
+    peak = -math.inf
+
+    def consider(price: float, value: float) -> None:
+        nonlocal optimal_revenue, peak
+        if value > peak + 1e-15:
+            peak = value
+            optimal_revenue = price
+        elif abs(value - peak) <= 1e-15 and (optimal_revenue is None or price < optimal_revenue):
+            optimal_revenue = price
+
+    for price, share in zip(breakpoints, trial):
+        consider(float(price), float(price) * share)
+    for i in range(len(breakpoints) - 1):
+        p0 = float(breakpoints[i])
+        p1 = float(breakpoints[i + 1])
+        t0 = trial[i]
+        slope = (trial[i + 1] - t0) / (p1 - p0)
+        if slope >= 0:
+            continue
+        intercept = t0 - slope * p0
+        vertex = -intercept / (2 * slope)
+        if p0 < vertex < p1:
+            consider(vertex, vertex * (slope * vertex + intercept))
+    return {"optimal_trial_price": optimal_trial, "optimal_revenue_price": optimal_revenue}
+
+
 def _nms_peaks_sweep(frame: VwFrame, multiplicity: np.ndarray, weights: dict[int, float] | None = None) -> dict:
     weights = weights or NMS_WEIGHTS
     people = []
     events = []
+    has_ties = False
     for i in range(len(frame.too_cheap)):
         w = float(multiplicity[i])
         if w == 0 or frame.nms_bargain is None or frame.nms_expensive is None:
@@ -563,13 +722,21 @@ def _nms_peaks_sweep(frame: VwFrame, multiplicity: np.ndarray, weights: dict[int
         ch = float(frame.bargain[i])
         ex = float(frame.expensive[i])
         te = float(frame.too_expensive[i])
+        if not (tc < ch < ex < te):
+            has_ties = True
         wb = weights[b]
         we = weights[e]
         person = {
             "w": w,
-            "slope_cheap": wb / (ch - tc),
-            "slope_mid": (we - wb) / (ex - ch),
-            "slope_exp": -we / (te - ex),
+            "tc": tc,
+            "ch": ch,
+            "ex": ex,
+            "te": te,
+            "wb": wb,
+            "we": we,
+            "slope_cheap": 0.0 if ch == tc else wb / (ch - tc),
+            "slope_mid": 0.0 if ex == ch else (we - wb) / (ex - ch),
+            "slope_exp": 0.0 if te == ex else -we / (te - ex),
         }
         idx = len(people)
         people.append(person)
@@ -577,6 +744,8 @@ def _nms_peaks_sweep(frame: VwFrame, multiplicity: np.ndarray, weights: dict[int
     n = sum(p["w"] for p in people)
     if n == 0:
         return {"optimal_trial_price": None, "optimal_revenue_price": None}
+    if has_ties:
+        return _nms_peaks_direct(frame, multiplicity, weights)
     events.sort()
     current_trial_sum = 0.0
     current_slope_sum = 0.0
@@ -991,6 +1160,93 @@ def run_coverage(reference: dict, studies: int = 1000) -> dict:
     }
 
 
+def frame_canonical_snapshot(frame: VwFrame, settings: dict) -> str:
+    respondents = []
+    for i, rid in enumerate(frame.ids):
+        row = {
+            "id": str(rid),
+            "prices": [
+                float(frame.too_cheap[i]),
+                float(frame.bargain[i]),
+                float(frame.expensive[i]),
+                float(frame.too_expensive[i]),
+            ],
+        }
+        if frame.nms_bargain is not None:
+            row["nmsBargainIntent"] = None if not np.isfinite(frame.nms_bargain[i]) else int(frame.nms_bargain[i])
+        if frame.nms_expensive is not None:
+            row["nmsExpensiveIntent"] = None if not np.isfinite(frame.nms_expensive[i]) else int(frame.nms_expensive[i])
+        respondents.append(row)
+    return canonical_seed_payload(respondents, settings)
+
+
+def bootstrap_gg(max_accepted: np.ndarray, ladder: list[float], replicates: int = 1000, level: float = 0.9, seed: int = 1) -> dict:
+    rng = mulberry32(seed)
+    n = len(max_accepted)
+    peaks: list[float | None] = []
+    for _ in range(replicates):
+        multiplicity = np.zeros(n, dtype=float)
+        for _draw in range(n):
+            multiplicity[min(n - 1, int(rng() * n))] += 1
+        result = analyze_gg(max_accepted, ladder, multiplicity=multiplicity)
+        peaks.append(result["revenue_maximizing_price"])
+    defined = [v for v in peaks if v is not None and np.isfinite(v)]
+    if not defined or (replicates - len(defined)) / replicates > 0.05:
+        return {"low": None, "high": None, "undefined": replicates - len(defined)}
+    arr = np.array(defined, dtype=float)
+    alpha = (1.0 - level) / 2.0
+    snapped = snap_gg_interval(percentile_type7(arr, alpha), percentile_type7(arr, 1.0 - alpha), ladder)
+    return {"low": snapped["low"], "high": snapped["high"], "undefined": replicates - len(defined)}
+
+
+def run_gg_coverage(studies: int = 80) -> dict:
+    covered90 = 0
+    covered95 = 0
+    ladder = [25, 32, 39, 46, 53, 60, 67]
+    reference = 39
+    for seed in range(20_000, 20_000 + studies):
+        rng = np.random.default_rng(seed)
+        wtp = rng.lognormal(mean=math.log(50), sigma=0.4, size=300)
+        max_accepted = []
+        stair_rng = mulberry32(seed)
+        for value in wtp:
+            max_accepted.append(simulate_staircase(ladder, float(value), _CallableRng(stair_rng)))
+        accepted = np.array(max_accepted)
+        ci90 = bootstrap_gg(accepted, ladder, replicates=200, level=0.9, seed=seed)
+        ci95 = bootstrap_gg(accepted, ladder, replicates=200, level=0.95, seed=seed + 1)
+        if ci90["low"] is not None and ci90["low"] <= reference <= ci90["high"]:
+            covered90 += 1
+        if ci95["low"] is not None and ci95["low"] <= reference <= ci95["high"]:
+            covered95 += 1
+    return {
+        "studies": studies,
+        "coverage_90": covered90,
+        "coverage_95": covered95,
+        "rule": "discrete GG coverage >= 90%",
+        "passed": covered90 / studies >= 0.90 and covered95 / studies >= 0.90,
+    }
+
+
+class _CallableRng:
+    def __init__(self, rng):
+        self._rng = rng
+
+    def integers(self, low: int, high: int) -> int:
+        span = high - low
+        return low + min(span - 1, int(self._rng() * span))
+
+
+def seed_parity_payload() -> dict:
+    canonical = seed_fixture_payload()
+    seed = sha256_seed(canonical)
+    return {
+        "canonical": canonical,
+        "seed": seed,
+        "draws": mulberry32_draws(seed, 20),
+        "fixture_match": canonical == SEED_FIXTURE_CANONICAL and seed == SEED_FIXTURE_SEED,
+    }
+
+
 def nearly(a: float | None, b: float | None, tol: float = 0.01) -> bool:
     if a is None or b is None:
         return a is None and b is None
@@ -998,6 +1254,7 @@ def nearly(a: float | None, b: float | None, tol: float = 0.01) -> bool:
 
 
 def main() -> None:
+    load_scientific_stack()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     APP_RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     quick = os.environ.get("BENCHMARK_QUICK") == "1"
@@ -1031,7 +1288,25 @@ def main() -> None:
     s1_vw = analyze_vw(s1_frame, "original")
     s1_vw_narrow = analyze_vw(s1_frame, "narrower")
     s1_nms = analyze_nms(s1_frame)
-    s1_seed = sha256_seed("S1-canonical")
+    s1_settings = {
+        "mode": "van_westendorp_nms",
+        "convention": "original",
+        "crossingPick": "median",
+        "nmsWeights": {"definitely": 0.7, "probably": 0.5, "might": 0.3, "probablyNot": 0.1, "definitelyNot": 0},
+        "nmsPreset": "default",
+        "includeOutOfOrder": False,
+        "excludeFlaggedOutliers": False,
+        "bootstrapReplicates": 1000,
+        "ciLevel": 0.9,
+        "ggLadder": [],
+        "ggSmooth": False,
+        "currency": "USD",
+    }
+    s1_canonical = frame_canonical_snapshot(s1_frame, s1_settings)
+    s1_seed = sha256_seed(s1_canonical)
+    fixture = seed_parity_payload()
+    if not fixture["fixture_match"]:
+        raise SystemExit(f"Seed fixture mismatch: {fixture}")
     s1_boot = bootstrap_vw_nms(s1_frame, seed=s1_seed)
     s1_boot_repeat = [bootstrap_vw_nms(s1_frame, seed=s1_seed) for _ in range(10)]
     determinism_ok = all(
@@ -1090,6 +1365,15 @@ def main() -> None:
     }
     print(f"Running bootstrap coverage on {coverage_studies} synthetic studies...")
     coverage = run_coverage(reference, studies=coverage_studies)
+    gg_coverage_studies = 20 if quick else 80
+    print(f"Running discrete GG coverage on {gg_coverage_studies} synthetic studies...")
+    gg_coverage = run_gg_coverage(studies=gg_coverage_studies)
+    if not gg_coverage["passed"]:
+        raise SystemExit(f"Discrete GG coverage below 90%: {gg_coverage}")
+
+    all_no = analyze_gg(np.zeros(30, dtype=int), [25, 32, 39, 46, 53, 60, 67])
+    if all_no["revenue_maximizing_price_note"] != GG_ALL_ZERO_REVENUE_NOTE or all_no["plateau_prices"]:
+        raise SystemExit("All-zero GG revenue rule failed")
 
     weight_runs = {}
     for name, weights in {
@@ -1184,6 +1468,12 @@ def main() -> None:
         },
         "nms_weight_peaks": weight_runs,
         "coverage": coverage,
+        "gg_coverage": gg_coverage,
+        "seed_fixture": {"canonical": fixture["canonical"], "seed": fixture["seed"]},
+        "s8_flat_overlap": {
+            "opp_crossings": s8_vw["opp_crossings"],
+            "opp": s8_vw["opp"],
+        },
         "notes": [
             "This benchmark uses synthetic respondents with known construction. It checks recovery, interpolation, QC counts, and bootstrap coverage.",
             "QC figures are exact counts on planted synthetic problems. They are not a general fraud-detection rate.",
@@ -1207,4 +1497,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if "--seed-parity" in sys.argv:
+        print(json.dumps(seed_parity_payload()))
+    else:
+        main()

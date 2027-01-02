@@ -20,6 +20,8 @@ export interface VwRespondent {
   nmsExpensiveIntent?: number | null;
   durationMs?: number | null;
   subgroup?: string | null;
+  fingerprint?: string | null;
+  submittedAt?: string | null;
 }
 
 export interface ValidVwRespondent {
@@ -32,6 +34,8 @@ export interface ValidVwRespondent {
   nmsExpensiveIntent?: number | null;
   durationMs?: number | null;
   subgroup?: string | null;
+  fingerprint?: string | null;
+  submittedAt?: string | null;
 }
 
 export interface GgRespondent {
@@ -107,6 +111,7 @@ export interface GaborGrangerResult {
   smoothedDemand: number[] | null;
   revenue: number[];
   revenueMaximizingPrice: number | null;
+  revenueMaximizingPriceNote: string | null;
   peakRevenue: number | null;
   revenuePlateauPrices: number[];
   elasticity: GgElasticity[];
@@ -149,6 +154,7 @@ export interface QcCounts {
   softFlaggedSpeeders: number;
   softFlaggedOutliers: number;
   intentHigherAtExpensive: number;
+  softFlaggedDuplicateFingerprints: number;
 }
 
 export interface RecommendedPrice {

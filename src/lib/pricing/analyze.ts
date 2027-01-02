@@ -2,7 +2,7 @@ import { bootstrapAnalysis } from "./bootstrap";
 import { NMS_DEFAULT_WEIGHTS } from "./constants";
 import { analyzeGaborGranger } from "./gabor-granger";
 import { analyzeNms } from "./nms";
-import { flagSpeeders, flagVwOutliers } from "./qc";
+import { flagSpeeders, flagSubsequentDuplicateFingerprints, flagVwOutliers } from "./qc";
 import { recommendPrice } from "./recommended-price";
 import { canonicalSnapshot, seedFromSnapshot, settingsHash, snapshotHash } from "./snapshot";
 import { shouldSuppressConfidenceIntervals } from "./subgroups";
@@ -67,6 +67,7 @@ export function analyzeStudy(input: {
       (row) => row.durationMs,
     ),
   );
+  const fingerprintFlags = flagSubsequentDuplicateFingerprints(validation.validRespondents);
 
   let analysisVw = validation.validRespondents;
   if (settings.excludeFlaggedOutliers && outlier.applied) {
@@ -142,6 +143,7 @@ export function analyzeStudy(input: {
       softFlaggedSpeeders: speeder.flagged,
       softFlaggedOutliers: outlier.flagged,
       intentHigherAtExpensive: cleanPoints.nms?.intentHigherAtExpensive ?? 0,
+      softFlaggedDuplicateFingerprints: fingerprintFlags.flagged,
     },
     vanWestendorp: cleanPoints.vanWestendorp,
     nms: cleanPoints.nms,

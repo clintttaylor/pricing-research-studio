@@ -1,5 +1,23 @@
-import { REVENUE_PLATEAU_FRACTION } from "./constants";
+import { GG_ALL_ZERO_REVENUE_NOTE, REVENUE_PLATEAU_FRACTION } from "./constants";
 import type { GaborGrangerResult, GgElasticity, GgRespondent } from "./types";
+
+export function snapGgIntervalToLadder(
+  low: number,
+  high: number,
+  ladder: number[],
+): { low: number; high: number } {
+  const prices = [...ladder].sort((a, b) => a - b);
+  if (prices.length === 0) return { low, high };
+  let snappedLow = prices[0];
+  for (const price of prices) {
+    if (price <= low + 1e-12) snappedLow = price;
+  }
+  let snappedHigh = prices[prices.length - 1];
+  for (let i = prices.length - 1; i >= 0; i -= 1) {
+    if (prices[i] + 1e-12 >= high) snappedHigh = prices[i];
+  }
+  return { low: snappedLow, high: snappedHigh };
+}
 
 export function defaultGgLadder(low: number, high: number, count = 7): number[] {
   if (count < 5 || count > 9) {
@@ -163,6 +181,12 @@ export function analyzeGaborGranger(
     }
   });
 
+  const allZeroRevenue = n > 0 && revenue.every((value) => value === 0);
+  if (allZeroRevenue) {
+    revenueMaximizingPrice = null;
+    peakRevenue = 0;
+  }
+
   const revenuePlateauPrices =
     peakRevenue > 0
       ? ladder.filter((_, index) => revenue[index] >= peakRevenue * (1 - REVENUE_PLATEAU_FRACTION))
@@ -190,6 +214,7 @@ export function analyzeGaborGranger(
 
   let edgeOfRangeWarning: string | null = null;
   if (
+    !allZeroRevenue &&
     revenueMaximizingPrice !== null &&
     (revenueMaximizingPrice === ladder[0] || revenueMaximizingPrice === ladder[k - 1])
   ) {
@@ -204,6 +229,7 @@ export function analyzeGaborGranger(
     smoothedDemand,
     revenue,
     revenueMaximizingPrice: n === 0 ? null : revenueMaximizingPrice,
+    revenueMaximizingPriceNote: allZeroRevenue ? GG_ALL_ZERO_REVENUE_NOTE : null,
     peakRevenue: n === 0 || peakRevenue === -Infinity ? null : peakRevenue,
     revenuePlateauPrices,
     elasticity,

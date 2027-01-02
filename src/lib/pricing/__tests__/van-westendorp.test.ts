@@ -62,10 +62,13 @@ describe("Van Westendorp curves and interpolation", () => {
     expect(result.pme.estimable).toBe(true);
     expect(result.opp.estimable).toBe(true);
     expect(result.idp.estimable).toBe(true);
-    expect(result.pmc.value).toBeGreaterThan(10);
-    expect(result.pme.value).toBeGreaterThan(result.pmc.value ?? 0);
-    expect(result.opp.value).toBeGreaterThan(result.pmc.value ?? 0);
-    expect(result.idp.value).toBeGreaterThan(result.pmc.value ?? 0);
+    expect(result.pmc.value).toBeCloseTo(23, 8);
+    expect(result.pme.value).toBeCloseTo(43, 8);
+    expect(result.opp.crossings[0]).toBeCloseTo(28, 8);
+    expect(result.opp.crossings[result.opp.crossings.length - 1]).toBeCloseTo(38, 8);
+    expect(result.opp.crossings).toHaveLength(2);
+    expect(result.opp.value).toBeCloseTo(33, 8);
+    expect(result.idp.value).toBeCloseTo(33, 8);
   });
 
   it("uses the original convention by default and a narrower labeled range as the alternative", () => {

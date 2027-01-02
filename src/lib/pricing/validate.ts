@@ -68,6 +68,8 @@ export function validateVwRespondents(
       nmsExpensiveIntent: row.respondent.nmsExpensiveIntent,
       durationMs: row.respondent.durationMs,
       subgroup: row.respondent.subgroup,
+      fingerprint: row.respondent.fingerprint,
+      submittedAt: row.respondent.submittedAt,
     });
   }
   const valid = validRespondents.length;

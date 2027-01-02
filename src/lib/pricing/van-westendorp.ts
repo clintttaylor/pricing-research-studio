@@ -101,6 +101,7 @@ export function findCrossings(
 
   const crossings: number[] = [];
   let overlap: { from: number; to: number } | null = null;
+  const diffs = grid.map((_, index) => curveA[index] - curveB[index]);
 
   const pushCrossing = (price: number) => {
     if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - price) > EPS) {
@@ -108,29 +109,27 @@ export function findCrossings(
     }
   };
 
-  if (nearlyZero(curveA[0] - curveB[0])) {
-    pushCrossing(grid[0]);
-  }
-
-  for (let k = 0; k < grid.length - 1; k += 1) {
-    const d0 = curveA[k] - curveB[k];
-    const d1 = curveA[k + 1] - curveB[k + 1];
-    if (nearlyZero(d0) && nearlyZero(d1)) {
-      pushCrossing(grid[k]);
-      pushCrossing(grid[k + 1]);
-      if (!overlap) overlap = { from: grid[k], to: grid[k + 1] };
-      else overlap = { from: overlap.from, to: grid[k + 1] };
+  let index = 0;
+  while (index < grid.length) {
+    if (nearlyZero(diffs[index])) {
+      let end = index;
+      while (end + 1 < grid.length && nearlyZero(diffs[end + 1])) end += 1;
+      pushCrossing(grid[index]);
+      if (end > index) {
+        pushCrossing(grid[end]);
+        if (!overlap) overlap = { from: grid[index], to: grid[end] };
+        else overlap = { from: overlap.from, to: grid[end] };
+      }
+      index = end + 1;
       continue;
     }
-    if (nearlyZero(d1)) {
-      pushCrossing(grid[k + 1]);
-      continue;
-    }
-    if (d0 * d1 < 0) {
+    if (index + 1 < grid.length && !nearlyZero(diffs[index + 1]) && diffs[index] * diffs[index + 1] < 0) {
       const price =
-        grid[k] - (d0 * (grid[k + 1] - grid[k])) / (d1 - d0);
+        grid[index] -
+        (diffs[index] * (grid[index + 1] - grid[index])) / (diffs[index + 1] - diffs[index]);
       pushCrossing(price);
     }
+    index += 1;
   }
 
   if (crossings.length === 0) {
@@ -335,34 +334,6 @@ function pickFromCrossings(crossings: number[], pick: CrossingPick): number | nu
   return pickCrossing(crossings, pick);
 }
 
-function considerCrossing(
-  crossings: number[],
-  prevPrice: number,
-  price: number,
-  d0: number,
-  d1: number,
-) {
-  if (nearlyZero(d0) && nearlyZero(d1)) {
-    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - prevPrice) > EPS) {
-      crossings.push(prevPrice);
-    }
-    if (Math.abs(crossings[crossings.length - 1] - price) > EPS) crossings.push(price);
-    return;
-  }
-  if (nearlyZero(d1)) {
-    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - price) > EPS) {
-      crossings.push(price);
-    }
-    return;
-  }
-  if (d0 * d1 < 0) {
-    const interpolated = prevPrice - (d0 * (price - prevPrice)) / (d1 - d0);
-    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - interpolated) > EPS) {
-      crossings.push(interpolated);
-    }
-  }
-}
-
 export function analyzeVanWestendorpPeaks(
   prepared: PreparedVw,
   multiplicity: ArrayLike<number>,
@@ -388,13 +359,26 @@ export function analyzeVanWestendorpPeaks(
   const pmeCross: number[] = [];
   const oppCross: number[] = [];
   const idpCross: number[] = [];
-
-  let hasPrev = false;
+  let pmcZeroStart = Number.NaN;
+  let pmeZeroStart = Number.NaN;
+  let oppZeroStart = Number.NaN;
+  let idpZeroStart = Number.NaN;
+  let pmcZeroEnd = Number.NaN;
+  let pmeZeroEnd = Number.NaN;
+  let oppZeroEnd = Number.NaN;
+  let idpZeroEnd = Number.NaN;
+  let prevPmc = Number.NaN;
+  let prevPme = Number.NaN;
+  let prevOpp = Number.NaN;
+  let prevIdp = Number.NaN;
   let prevPrice = 0;
-  let prevPmc = 0;
-  let prevPme = 0;
-  let prevOpp = 0;
-  let prevIdp = 0;
+  let hasPrev = false;
+
+  const pushCross = (crossings: number[], price: number) => {
+    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - price) > EPS) {
+      crossings.push(price);
+    }
+  };
 
   let cursor = 0;
   while (cursor < eventCount) {
@@ -423,25 +407,78 @@ export function analyzeVanWestendorpPeaks(
     const oppD = tcGt - teLe;
     const idpD = convention === "original" ? chLe - exGt : chGt - exLe;
 
-    if (!hasPrev) {
-      if (pmcD === 0) pmcCross.push(price);
-      if (pmeD === 0) pmeCross.push(price);
-      if (oppD === 0) oppCross.push(price);
-      if (idpD === 0) idpCross.push(price);
+    if (pmcD === 0) {
+      if (Number.isNaN(pmcZeroStart)) {
+        pmcZeroStart = price;
+        pushCross(pmcCross, price);
+      }
+      pmcZeroEnd = price;
     } else {
-      considerCrossing(pmcCross, prevPrice, price, prevPmc, pmcD);
-      considerCrossing(pmeCross, prevPrice, price, prevPme, pmeD);
-      considerCrossing(oppCross, prevPrice, price, prevOpp, oppD);
-      considerCrossing(idpCross, prevPrice, price, prevIdp, idpD);
+      if (!Number.isNaN(pmcZeroStart)) {
+        if (pmcZeroEnd !== pmcZeroStart) pushCross(pmcCross, pmcZeroEnd);
+        pmcZeroStart = Number.NaN;
+      } else if (hasPrev && prevPmc !== 0 && prevPmc * pmcD < 0) {
+        pushCross(pmcCross, prevPrice - (prevPmc * (price - prevPrice)) / (pmcD - prevPmc));
+      }
     }
 
-    hasPrev = true;
-    prevPrice = price;
+    if (pmeD === 0) {
+      if (Number.isNaN(pmeZeroStart)) {
+        pmeZeroStart = price;
+        pushCross(pmeCross, price);
+      }
+      pmeZeroEnd = price;
+    } else {
+      if (!Number.isNaN(pmeZeroStart)) {
+        if (pmeZeroEnd !== pmeZeroStart) pushCross(pmeCross, pmeZeroEnd);
+        pmeZeroStart = Number.NaN;
+      } else if (hasPrev && prevPme !== 0 && prevPme * pmeD < 0) {
+        pushCross(pmeCross, prevPrice - (prevPme * (price - prevPrice)) / (pmeD - prevPme));
+      }
+    }
+
+    if (oppD === 0) {
+      if (Number.isNaN(oppZeroStart)) {
+        oppZeroStart = price;
+        pushCross(oppCross, price);
+      }
+      oppZeroEnd = price;
+    } else {
+      if (!Number.isNaN(oppZeroStart)) {
+        if (oppZeroEnd !== oppZeroStart) pushCross(oppCross, oppZeroEnd);
+        oppZeroStart = Number.NaN;
+      } else if (hasPrev && prevOpp !== 0 && prevOpp * oppD < 0) {
+        pushCross(oppCross, prevPrice - (prevOpp * (price - prevPrice)) / (oppD - prevOpp));
+      }
+    }
+
+    if (idpD === 0) {
+      if (Number.isNaN(idpZeroStart)) {
+        idpZeroStart = price;
+        pushCross(idpCross, price);
+      }
+      idpZeroEnd = price;
+    } else {
+      if (!Number.isNaN(idpZeroStart)) {
+        if (idpZeroEnd !== idpZeroStart) pushCross(idpCross, idpZeroEnd);
+        idpZeroStart = Number.NaN;
+      } else if (hasPrev && prevIdp !== 0 && prevIdp * idpD < 0) {
+        pushCross(idpCross, prevPrice - (prevIdp * (price - prevPrice)) / (idpD - prevIdp));
+      }
+    }
+
     prevPmc = pmcD;
     prevPme = pmeD;
     prevOpp = oppD;
     prevIdp = idpD;
+    prevPrice = price;
+    hasPrev = true;
   }
+
+  if (!Number.isNaN(pmcZeroStart) && pmcZeroEnd !== pmcZeroStart) pushCross(pmcCross, pmcZeroEnd);
+  if (!Number.isNaN(pmeZeroStart) && pmeZeroEnd !== pmeZeroStart) pushCross(pmeCross, pmeZeroEnd);
+  if (!Number.isNaN(oppZeroStart) && oppZeroEnd !== oppZeroStart) pushCross(oppCross, oppZeroEnd);
+  if (!Number.isNaN(idpZeroStart) && idpZeroEnd !== idpZeroStart) pushCross(idpCross, idpZeroEnd);
 
   return {
     pmc: pickFromCrossings(pmcCross, crossingPick),

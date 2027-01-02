@@ -38,3 +38,5 @@ export const BIMODAL_GAP_FRACTION = 0.05;
 export const BIMODAL_SIDE_FRACTION = 0.2;
 export const UNDEFINED_REPLICATE_LIMIT = 0.05;
 export const EPS = 1e-12;
+export const GG_ALL_ZERO_REVENUE_NOTE =
+  "Not estimable (0% purchase intent at all tested prices)";

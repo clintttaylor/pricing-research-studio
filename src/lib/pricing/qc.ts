@@ -62,3 +62,39 @@ export function flagVwOutliers(respondents: ValidVwRespondent[]): {
 
   return { flags, flagged: flags.filter(Boolean).length, applied: true };
 }
+
+export function flagSubsequentDuplicateFingerprints(
+  rows: Array<{
+    fingerprint?: string | null;
+    tooCheap: number;
+    bargain: number;
+    expensive: number;
+    tooExpensive: number;
+    submittedAt?: string | null;
+  }>,
+): { flags: boolean[]; flagged: number } {
+  const order = rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      const aTime = a.row.submittedAt ?? "";
+      const bTime = b.row.submittedAt ?? "";
+      if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+      return a.index - b.index;
+    });
+  const seen = new Set<string>();
+  const flags = rows.map(() => false);
+  for (const item of order) {
+    const fingerprint = item.row.fingerprint;
+    if (!fingerprint) continue;
+    const key = [
+      fingerprint,
+      item.row.tooCheap,
+      item.row.bargain,
+      item.row.expensive,
+      item.row.tooExpensive,
+    ].join("|");
+    if (seen.has(key)) flags[item.index] = true;
+    else seen.add(key);
+  }
+  return { flags, flagged: flags.filter(Boolean).length };
+}

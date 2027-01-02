@@ -4,7 +4,7 @@ import {
   DEFAULT_BOOTSTRAP_REPLICATES,
   UNDEFINED_REPLICATE_LIMIT,
 } from "./constants";
-import { analyzeGaborGranger } from "./gabor-granger";
+import { analyzeGaborGranger, snapGgIntervalToLadder } from "./gabor-granger";
 import { analyzeNmsPeaks, prepareNms } from "./nms";
 import { mulberry32, percentileType7 } from "./stats";
 import type {
@@ -28,6 +28,17 @@ function emptyInterval(level: 0.9 | 0.95, replicates: number, note: string | nul
     suppressed: true,
     note,
   };
+}
+
+export function snapGgConfidenceInterval(
+  interval: ConfidenceInterval,
+  ladder: number[],
+): ConfidenceInterval {
+  if (interval.suppressed || interval.low === null || interval.high === null || ladder.length === 0) {
+    return interval;
+  }
+  const snapped = snapGgIntervalToLadder(interval.low, interval.high, ladder);
+  return { ...interval, low: snapped.low, high: snapped.high };
 }
 
 export function percentileInterval(
@@ -192,7 +203,7 @@ export function bootstrapAnalysis(input: {
       ? percentileInterval(revenue, level, replicates)
       : emptyInterval(level, replicates, null),
     ggRevenueMaximizingPrice: gg.length
-      ? percentileInterval(ggPeak, level, replicates)
+      ? snapGgConfidenceInterval(percentileInterval(ggPeak, level, replicates), input.ladder ?? [])
       : emptyInterval(level, replicates, null),
     bimodalRevenueNote: detectBimodalRevenue(revenue, nmsPoint),
   };

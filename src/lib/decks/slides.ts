@@ -41,7 +41,7 @@ export function buildDeckSlides(payload: StudyResultsPayload, generatedOn: strin
         `${RESULT_LABELS.opp}: ${money(result.vanWestendorp?.opp.value, currency)} (${ciText(result.bootstrap?.opp, currency, level)})`,
         `${RESULT_LABELS.idp}: ${money(result.vanWestendorp?.idp.value, currency)} (${ciText(result.bootstrap?.idp, currency, level)})`,
         `${RESULT_LABELS.nmsOptimalRevenue}: ${money(result.nms?.optimalRevenuePrice, currency)} (${ciText(result.bootstrap?.nmsOptimalRevenuePrice, currency, level)})`,
-        `${RESULT_LABELS.ggRevenueMax}: ${money(result.gaborGranger?.revenueMaximizingPrice, currency)} (${ciText(result.bootstrap?.ggRevenueMaximizingPrice, currency, level)})`,
+        `${RESULT_LABELS.ggRevenueMax}: ${result.gaborGranger?.revenueMaximizingPriceNote ?? money(result.gaborGranger?.revenueMaximizingPrice, currency)} (${ciText(result.bootstrap?.ggRevenueMaximizingPrice, currency, level)})`,
         CONFIDENCE_FOOTNOTE,
       ],
     },
@@ -86,7 +86,7 @@ export function buildDeckSlides(payload: StudyResultsPayload, generatedOn: strin
       title: "Gabor-Granger demand and revenue",
       bullets: [
         "Demand is the share willing to buy at each tested price. Revenue multiplies price by demand.",
-        `${RESULT_LABELS.ggRevenueMax} among the prices tested: ${money(result.gaborGranger.revenueMaximizingPrice, currency)} (${ciText(result.bootstrap?.ggRevenueMaximizingPrice, currency, level)})`,
+        `${RESULT_LABELS.ggRevenueMax} among the prices tested: ${result.gaborGranger.revenueMaximizingPriceNote ?? money(result.gaborGranger.revenueMaximizingPrice, currency)} (${ciText(result.bootstrap?.ggRevenueMaximizingPrice, currency, level)})`,
         result.gaborGranger.edgeOfRangeWarning ?? "The revenue peak sits inside the tested ladder.",
         ...result.gaborGranger.elasticity.map(
           (row) =>
@@ -104,7 +104,7 @@ export function buildDeckSlides(payload: StudyResultsPayload, generatedOn: strin
       bullets: [
         `VW acceptable range: ${money(rec.guardrailPmc, currency)} to ${money(rec.guardrailPme, currency)}`,
         `NMS Optimal Revenue Price: ${money(result.nms?.optimalRevenuePrice, currency)}`,
-        `Gabor-Granger Revenue-Maximizing Price: ${money(result.gaborGranger?.revenueMaximizingPrice, currency)}`,
+        `Gabor-Granger Revenue-Maximizing Price: ${result.gaborGranger?.revenueMaximizingPriceNote ?? money(result.gaborGranger?.revenueMaximizingPrice, currency)}`,
         result.flags.divergenceWarning
           ? DIVERGENCE_CALLOUT
           : "NMS and Gabor-Granger recommendations are within 10% of each other.",

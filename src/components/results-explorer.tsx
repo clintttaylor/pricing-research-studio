@@ -80,7 +80,9 @@ export function ResultsExplorer({
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-sm text-slate-500">{RESULT_LABELS.recommendedPrice}</p>
         <h2 className="mt-1 text-3xl font-semibold">
-          {rec.value == null ? "Not estimable" : formatPrice(rec.value, currency)}
+          {rec.value == null
+            ? result.gaborGranger?.revenueMaximizingPriceNote ?? "Not estimable"
+            : formatPrice(rec.value, currency)}
         </h2>
         <p className="mt-2 text-sm text-slate-600">
           {rec.ci90
