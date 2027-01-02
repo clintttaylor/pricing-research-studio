@@ -232,9 +232,14 @@ export function prepareNms(
       slopeCheap: ordered ? wB / (row.bargain - row.tooCheap) : 0,
       slopeMid: ordered ? (wE - wB) / (row.expensive - row.bargain) : 0,
       slopeExp: ordered ? -wE / (row.tooExpensive - row.expensive) : 0,
-      knots: buildKnots(base),
+      knots: [],
     });
   });
+  if (hasTies) {
+    for (const person of people) {
+      person.knots = buildKnots(person);
+    }
+  }
 
   const packed: Array<{ price: number; person: number; knot: number; kind: number }> = [];
   people.forEach((person, personIndex) => {
@@ -508,10 +513,99 @@ function sweepNms(prepared: PreparedNms, multiplicity?: ArrayLike<number>): Swee
   };
 }
 
+function analyzeNmsPeaksOrdered(
+  prepared: PreparedNms,
+  multiplicity?: ArrayLike<number>,
+): { n: number; optimalTrialPrice: number | null; optimalRevenuePrice: number | null } {
+  const weightOf = (sourceIndex: number) => (multiplicity ? multiplicity[sourceIndex] : 1);
+  let n = 0;
+  for (const person of prepared.people) n += weightOf(person.index);
+  if (n === 0) return { n: 0, optimalTrialPrice: null, optimalRevenuePrice: null };
+  const denom = n;
+
+  let currentTrialSum = 0;
+  let currentSlopeSum = 0;
+  let cursor = 0;
+  let lastPrice: number | null = null;
+  let prevPrice = 0;
+  let prevTrialSum = 0;
+  let hasPrev = false;
+  let optimalTrialPrice: number | null = null;
+  let maxTrial = -Infinity;
+  let optimalRevenuePrice: number | null = null;
+  let peakRevenue = -Infinity;
+
+  while (cursor < prepared.eventCount) {
+    const price = prepared.eventPrice[cursor];
+    if (lastPrice !== null && price > lastPrice) {
+      currentTrialSum += currentSlopeSum * (price - lastPrice);
+    }
+    let touched = 0;
+    while (cursor < prepared.eventCount && prepared.eventPrice[cursor] === price) {
+      const person = prepared.people[prepared.eventPerson[cursor]];
+      const kind = prepared.eventKind[cursor];
+      const w = weightOf(person.index);
+      if (w !== 0) {
+        touched += w;
+        if (kind === 0) currentSlopeSum += person.slopeCheap * w;
+        else if (kind === 1) currentSlopeSum += (person.slopeMid - person.slopeCheap) * w;
+        else if (kind === 2) currentSlopeSum += (person.slopeExp - person.slopeMid) * w;
+        else currentSlopeSum -= person.slopeExp * w;
+      }
+      cursor += 1;
+    }
+    if (touched === 0 && lastPrice !== null) {
+      lastPrice = price;
+      continue;
+    }
+    const trialShare = currentTrialSum / denom;
+    if (trialShare > maxTrial + 1e-15) {
+      maxTrial = trialShare;
+      optimalTrialPrice = price;
+    }
+    const revenue = price * trialShare;
+    if (revenue > peakRevenue + 1e-15) {
+      peakRevenue = revenue;
+      optimalRevenuePrice = price;
+    } else if (
+      Math.abs(revenue - peakRevenue) <= 1e-15 &&
+      (optimalRevenuePrice === null || price < optimalRevenuePrice)
+    ) {
+      optimalRevenuePrice = price;
+    }
+    if (hasPrev) {
+      const slope = (currentTrialSum - prevTrialSum) / (price - prevPrice);
+      if (slope < 0) {
+        const intercept = prevTrialSum - slope * prevPrice;
+        const vertex = -intercept / (2 * slope);
+        if (vertex > prevPrice && vertex < price) {
+          const vertexRevenue = vertex * ((slope * vertex + intercept) / denom);
+          if (vertexRevenue > peakRevenue + 1e-15) {
+            peakRevenue = vertexRevenue;
+            optimalRevenuePrice = vertex;
+          } else if (
+            Math.abs(vertexRevenue - peakRevenue) <= 1e-15 &&
+            (optimalRevenuePrice === null || vertex < optimalRevenuePrice)
+          ) {
+            optimalRevenuePrice = vertex;
+          }
+        }
+      }
+    }
+    prevPrice = price;
+    prevTrialSum = currentTrialSum;
+    hasPrev = true;
+    lastPrice = price;
+  }
+
+  return { n, optimalTrialPrice, optimalRevenuePrice };
+}
+
 export function analyzeNmsPeaks(
   prepared: PreparedNms,
   multiplicity?: ArrayLike<number>,
 ): { n: number; optimalTrialPrice: number | null; optimalRevenuePrice: number | null } {
+  if (!prepared.hasTies) return analyzeNmsPeaksOrdered(prepared, multiplicity);
   const swept = sweepNms(prepared, multiplicity);
   if (swept.n === 0) return { n: 0, optimalTrialPrice: null, optimalRevenuePrice: null };
   return {

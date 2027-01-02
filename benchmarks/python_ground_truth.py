@@ -17,8 +17,17 @@ from datetime import datetime, timezone
 from multiprocessing import Pool, cpu_count
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
+np = None
+pd = None
+
+
+def load_scientific_stack() -> None:
+    global np, pd
+    import numpy as numpy
+    import pandas as pandas
+
+    np = numpy
+    pd = pandas
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
@@ -1245,6 +1254,7 @@ def nearly(a: float | None, b: float | None, tol: float = 0.01) -> bool:
 
 
 def main() -> None:
+    load_scientific_stack()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     APP_RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     quick = os.environ.get("BENCHMARK_QUICK") == "1"
