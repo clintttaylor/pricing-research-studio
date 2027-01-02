@@ -101,6 +101,7 @@ export function findCrossings(
 
   const crossings: number[] = [];
   let overlap: { from: number; to: number } | null = null;
+  const diffs = grid.map((_, index) => curveA[index] - curveB[index]);
 
   const pushCrossing = (price: number) => {
     if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - price) > EPS) {
@@ -108,29 +109,27 @@ export function findCrossings(
     }
   };
 
-  if (nearlyZero(curveA[0] - curveB[0])) {
-    pushCrossing(grid[0]);
-  }
-
-  for (let k = 0; k < grid.length - 1; k += 1) {
-    const d0 = curveA[k] - curveB[k];
-    const d1 = curveA[k + 1] - curveB[k + 1];
-    if (nearlyZero(d0) && nearlyZero(d1)) {
-      pushCrossing(grid[k]);
-      pushCrossing(grid[k + 1]);
-      if (!overlap) overlap = { from: grid[k], to: grid[k + 1] };
-      else overlap = { from: overlap.from, to: grid[k + 1] };
+  let index = 0;
+  while (index < grid.length) {
+    if (nearlyZero(diffs[index])) {
+      let end = index;
+      while (end + 1 < grid.length && nearlyZero(diffs[end + 1])) end += 1;
+      pushCrossing(grid[index]);
+      if (end > index) {
+        pushCrossing(grid[end]);
+        if (!overlap) overlap = { from: grid[index], to: grid[end] };
+        else overlap = { from: overlap.from, to: grid[end] };
+      }
+      index = end + 1;
       continue;
     }
-    if (nearlyZero(d1)) {
-      pushCrossing(grid[k + 1]);
-      continue;
-    }
-    if (d0 * d1 < 0) {
+    if (index + 1 < grid.length && !nearlyZero(diffs[index + 1]) && diffs[index] * diffs[index + 1] < 0) {
       const price =
-        grid[k] - (d0 * (grid[k + 1] - grid[k])) / (d1 - d0);
+        grid[index] -
+        (diffs[index] * (grid[index + 1] - grid[index])) / (diffs[index + 1] - diffs[index]);
       pushCrossing(price);
     }
+    index += 1;
   }
 
   if (crossings.length === 0) {
@@ -335,32 +334,48 @@ function pickFromCrossings(crossings: number[], pick: CrossingPick): number | nu
   return pickCrossing(crossings, pick);
 }
 
-function considerCrossing(
-  crossings: number[],
-  prevPrice: number,
-  price: number,
-  d0: number,
-  d1: number,
-) {
-  if (nearlyZero(d0) && nearlyZero(d1)) {
-    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - prevPrice) > EPS) {
-      crossings.push(prevPrice);
-    }
-    if (Math.abs(crossings[crossings.length - 1] - price) > EPS) crossings.push(price);
-    return;
+interface CrossingWalk {
+  crossings: number[];
+  zeroStart: number | null;
+  zeroEnd: number | null;
+  prevDiff: number | null;
+  prevPrice: number;
+}
+
+function startWalk(): CrossingWalk {
+  return { crossings: [], zeroStart: null, zeroEnd: null, prevDiff: null, prevPrice: 0 };
+}
+
+function pushWalkCrossing(walk: CrossingWalk, price: number) {
+  if (walk.crossings.length === 0 || Math.abs(walk.crossings[walk.crossings.length - 1] - price) > EPS) {
+    walk.crossings.push(price);
   }
-  if (nearlyZero(d1)) {
-    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - price) > EPS) {
-      crossings.push(price);
+}
+
+function closeZeroRun(walk: CrossingWalk) {
+  if (walk.zeroStart === null || walk.zeroEnd === null) return;
+  if (Math.abs(walk.zeroEnd - walk.zeroStart) > EPS) pushWalkCrossing(walk, walk.zeroEnd);
+  walk.zeroStart = null;
+  walk.zeroEnd = null;
+}
+
+function observeWalk(walk: CrossingWalk, price: number, diff: number) {
+  if (nearlyZero(diff)) {
+    if (walk.zeroStart === null) {
+      walk.zeroStart = price;
+      pushWalkCrossing(walk, price);
     }
-    return;
-  }
-  if (d0 * d1 < 0) {
-    const interpolated = prevPrice - (d0 * (price - prevPrice)) / (d1 - d0);
-    if (crossings.length === 0 || Math.abs(crossings[crossings.length - 1] - interpolated) > EPS) {
-      crossings.push(interpolated);
+    walk.zeroEnd = price;
+  } else {
+    closeZeroRun(walk);
+    if (walk.prevDiff !== null && !nearlyZero(walk.prevDiff) && walk.prevDiff * diff < 0) {
+      const interpolated =
+        walk.prevPrice - (walk.prevDiff * (price - walk.prevPrice)) / (diff - walk.prevDiff);
+      pushWalkCrossing(walk, interpolated);
     }
   }
+  walk.prevDiff = diff;
+  walk.prevPrice = price;
 }
 
 export function analyzeVanWestendorpPeaks(
@@ -384,17 +399,10 @@ export function analyzeVanWestendorpPeaks(
   let exLe = 0;
   void denom;
 
-  const pmcCross: number[] = [];
-  const pmeCross: number[] = [];
-  const oppCross: number[] = [];
-  const idpCross: number[] = [];
-
-  let hasPrev = false;
-  let prevPrice = 0;
-  let prevPmc = 0;
-  let prevPme = 0;
-  let prevOpp = 0;
-  let prevIdp = 0;
+  const pmcWalk = startWalk();
+  const pmeWalk = startWalk();
+  const oppWalk = startWalk();
+  const idpWalk = startWalk();
 
   let cursor = 0;
   while (cursor < eventCount) {
@@ -423,30 +431,21 @@ export function analyzeVanWestendorpPeaks(
     const oppD = tcGt - teLe;
     const idpD = convention === "original" ? chLe - exGt : chGt - exLe;
 
-    if (!hasPrev) {
-      if (pmcD === 0) pmcCross.push(price);
-      if (pmeD === 0) pmeCross.push(price);
-      if (oppD === 0) oppCross.push(price);
-      if (idpD === 0) idpCross.push(price);
-    } else {
-      considerCrossing(pmcCross, prevPrice, price, prevPmc, pmcD);
-      considerCrossing(pmeCross, prevPrice, price, prevPme, pmeD);
-      considerCrossing(oppCross, prevPrice, price, prevOpp, oppD);
-      considerCrossing(idpCross, prevPrice, price, prevIdp, idpD);
-    }
-
-    hasPrev = true;
-    prevPrice = price;
-    prevPmc = pmcD;
-    prevPme = pmeD;
-    prevOpp = oppD;
-    prevIdp = idpD;
+    observeWalk(pmcWalk, price, pmcD);
+    observeWalk(pmeWalk, price, pmeD);
+    observeWalk(oppWalk, price, oppD);
+    observeWalk(idpWalk, price, idpD);
   }
 
+  closeZeroRun(pmcWalk);
+  closeZeroRun(pmeWalk);
+  closeZeroRun(oppWalk);
+  closeZeroRun(idpWalk);
+
   return {
-    pmc: pickFromCrossings(pmcCross, crossingPick),
-    pme: pickFromCrossings(pmeCross, crossingPick),
-    opp: pickFromCrossings(oppCross, crossingPick),
-    idp: pickFromCrossings(idpCross, crossingPick),
+    pmc: pickFromCrossings(pmcWalk.crossings, crossingPick),
+    pme: pickFromCrossings(pmeWalk.crossings, crossingPick),
+    opp: pickFromCrossings(oppWalk.crossings, crossingPick),
+    idp: pickFromCrossings(idpWalk.crossings, crossingPick),
   };
 }

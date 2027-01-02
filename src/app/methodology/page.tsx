@@ -72,14 +72,24 @@ export default function MethodologyPage() {
           p* = g_k - D(g_k) * (g_(k+1) - g_k) / (D(g_(k+1)) - D(g_k))
         </pre>
         <p className="mt-3 text-sm leading-6 text-slate-600">
-          If curves cross more than once, the median crossing is shown. If they never cross, the point is
-          not estimable. If PMC is greater than or equal to PME, both values stay visible with a warning.
+          If curves cross more than once, the median crossing is shown. The median is the middle crossing
+          after sorting, or the average of the two middle crossings when the count is even. R
+          pricesensitivitymeter uses the lowest crossing (min). If they never cross, the point is not
+          estimable. If PMC is greater than or equal to PME, both values stay visible with a warning.
+        </p>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          When two curves touch and stay equal across a stretch of the price grid, only the start and end
+          grid points of that flat overlap count. Those two endpoints are averaged to the midpoint.
+          Interior grid points on the flat stretch are not counted as extra crossings.
         </p>
 
         <h2 className="mt-10 text-xl font-semibold">NMS weights</h2>
         <p className="mt-3 text-sm leading-6 text-slate-600">
           Default purchase-likelihood weights are conventions used in practice, not proven constants.
-          Revenue is an index, never a forecast.
+          Revenue is an index, never a forecast. When imported rows are allowed to keep tied prices,
+          zero-width segments are skipped so the trial curve never divides by zero. Purchase probability
+          is 0 below Too Cheap. At a tied Bargain and Expensive price, the trial value is the average of
+          the bargain and expensive purchase probabilities.
         </p>
         <table className="mt-3 w-full text-left text-sm">
           <thead>
@@ -102,29 +112,44 @@ export default function MethodologyPage() {
         <h2 className="mt-10 text-xl font-semibold">Gabor-Granger</h2>
         <p className="mt-3 text-sm leading-6 text-slate-600">
           The default is an adaptive staircase with a random start in the middle third of the ladder and
-          binary Yes/No answers. Demand at a price is the share whose highest accepted price is at least
+          binary Yes/No answers. For a ladder of length K, the 0-indexed start range is floor(K / 3)
+          through ceil(2K / 3) - 1. Each staircase step uses the floor midpoint of the remaining open
+          interval. Demand at a price is the share whose highest accepted price is at least
           that price. Arc elasticity between adjacent prices is:
         </p>
         <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs">
           E = ((D2 - D1) / ((D2 + D1) / 2)) / ((P2 - P1) / ((P2 + P1) / 2))
         </pre>
         <p className="mt-3 text-sm leading-6 text-slate-600">
-          Raw demand is the default. Isotonic smoothing is an optional labeled toggle.
+          Raw demand is the default. Isotonic smoothing is an optional labeled toggle. Confidence bounds
+          for the Revenue-Maximizing Price are shown as exact tested ladder prices. When a percentile
+          falls between two tested prices, the lower bound snaps down and the upper bound snaps up.
+          Discrete Gabor-Granger coverage uses a conservative rule of at least 90%. If purchase intent is
+          0% at every tested price, the Revenue-Maximizing Price is reported as Not estimable (0%
+          purchase intent at all tested prices) and no revenue plateau is emitted.
         </p>
 
         <h2 className="mt-10 text-xl font-semibold">QC checks</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-600">
           <li>Speeder: duration below 0.35x median, computed when at least 30 completes exist. Soft flag.</li>
           <li>Extreme price outlier: log-scale 3.0 IQR fence or 0.5th/99.5th percentile. Soft flag. Applied at N of 30 or more.</li>
+          <li>Imported hard exclusions use strict precedence: incomplete, then invalid value, then out of order. Each excluded row is counted once, so the reason counts sum to Total Excluded.</li>
           <li>Out-of-order imported rows: hard exclusion, counted.</li>
           <li>Duplicate respondent ID: later attempt hard-excluded.</li>
+          <li>Duplicate fingerprint: subsequent matches only. The first chronological submission stays unflagged.</li>
+          <li>Outlier percentiles use Hyndman-Fan Type 7 linear interpolation, matching NumPy method linear and R type 7.</li>
         </ul>
 
         <h2 className="mt-10 text-xl font-semibold">Bootstrap confidence ranges</h2>
         <p className="mt-3 text-sm leading-6 text-slate-600">
           Default settings are B = 1,000 resamples, 90% percentile intervals, and a deterministic seed
-          from the SHA-256 of the canonical snapshot. The 95% range is optional. Executive copy says
-          confidence range. This page uses bootstrap percentile confidence interval.
+          from the SHA-256 of the canonical snapshot. The canonical snapshot is compact UTF-8 JSON with
+          recursively sorted object keys, respondents sorted by ID, and prices written as two-decimal
+          strings. The first 32 bits of the digest, read as a big-endian unsigned integer, seed
+          Mulberry32. If that integer is zero, the seed is 1. The same seed is used in the app, the
+          browser calculator worker, and the Python benchmark. Percentiles use Hyndman-Fan Type 7 linear
+          interpolation. The 95% range is optional. Executive copy says confidence range. This page uses
+          bootstrap percentile confidence interval.
         </p>
 
         <h2 className="mt-10 text-xl font-semibold">Combined-study order</h2>

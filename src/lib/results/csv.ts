@@ -82,7 +82,7 @@ export function summaryResultsCsv(result: AnalysisResult): string {
     ["idp", result.vanWestendorp?.idp.value ?? "", boot?.idp.low ?? "", boot?.idp.high ?? ""],
     ["nms_optimal_trial_price", result.nms?.optimalTrialPrice ?? "", boot?.nmsOptimalTrialPrice.low ?? "", boot?.nmsOptimalTrialPrice.high ?? ""],
     ["nms_optimal_revenue_price", result.nms?.optimalRevenuePrice ?? "", boot?.nmsOptimalRevenuePrice.low ?? "", boot?.nmsOptimalRevenuePrice.high ?? ""],
-    ["gg_revenue_maximizing_price", result.gaborGranger?.revenueMaximizingPrice ?? "", boot?.ggRevenueMaximizingPrice.low ?? "", boot?.ggRevenueMaximizingPrice.high ?? ""],
+    ["gg_revenue_maximizing_price", result.gaborGranger?.revenueMaximizingPriceNote ?? result.gaborGranger?.revenueMaximizingPrice ?? "", boot?.ggRevenueMaximizingPrice.low ?? "", boot?.ggRevenueMaximizingPrice.high ?? ""],
   ];
   return toCsv(header, rows);
 }

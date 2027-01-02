@@ -6,6 +6,7 @@ export {
   defaultGgLadder,
   isotonicNonIncreasing,
   middleThirdStartIndices,
+  snapGgIntervalToLadder,
   pickStaircaseStart,
   simulateStaircase,
   startStaircase,
@@ -19,7 +20,9 @@ export {
   validateCustomWeights,
   weightsForPreset,
 } from "./nms";
-export { flagSpeeders, flagVwOutliers } from "./qc";
+export { flagSpeeders, flagSubsequentDuplicateFingerprints, flagVwOutliers } from "./qc";
+export { canonicalSeedPayload, canonicalStudySnapshot, seedFixturePayload, stableStringify } from "./canonical";
+export { percentileType7 } from "./stats";
 export { recommendPrice } from "./recommended-price";
 export { canonicalSnapshot, seedFromSnapshot, settingsHash, snapshotHash } from "./snapshot";
 export { subgroupDisplay, subgroupNotice, shouldSuppressConfidenceIntervals } from "./subgroups";

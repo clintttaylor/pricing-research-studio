@@ -1,11 +1,12 @@
 import { bootstrapAnalysis } from "@/lib/pricing/bootstrap";
+import { canonicalStudySnapshot } from "@/lib/pricing/canonical";
 import { NMS_DEFAULT_WEIGHTS } from "@/lib/pricing/constants";
 import { analyzeNms } from "@/lib/pricing/nms";
 import { flagVwOutliers } from "@/lib/pricing/qc";
-import type { ValidVwRespondent } from "@/lib/pricing/types";
+import { seedFromCanonical } from "@/lib/pricing/sha256";
+import type { AnalysisSettings, ValidVwRespondent } from "@/lib/pricing/types";
 import { analyzeVanWestendorp } from "@/lib/pricing/van-westendorp";
 import { parseCalculatorTable, type CalculatorParseResult } from "./parse";
-import { seedFromCanonical } from "./sha256";
 
 export interface CalculatorResult {
   parse: CalculatorParseResult;
@@ -16,20 +17,28 @@ export interface CalculatorResult {
   lowSampleWarning: string | null;
 }
 
-function canonical(rows: ValidVwRespondent[]): string {
-  return JSON.stringify(
-    [...rows]
-      .map((row) => ({
-        id: row.id,
-        tooCheap: row.tooCheap,
-        bargain: row.bargain,
-        expensive: row.expensive,
-        tooExpensive: row.tooExpensive,
-        nmsBargainIntent: row.nmsBargainIntent ?? null,
-        nmsExpensiveIntent: row.nmsExpensiveIntent ?? null,
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-  );
+function calculatorSettings(includeNms: boolean): AnalysisSettings {
+  return {
+    mode: includeNms ? "van_westendorp_nms" : "van_westendorp",
+    convention: "original",
+    crossingPick: "median",
+    nmsWeights: NMS_DEFAULT_WEIGHTS,
+    nmsPreset: "default",
+    includeOutOfOrder: false,
+    excludeFlaggedOutliers: false,
+    bootstrapReplicates: 1000,
+    ciLevel: 0.9,
+    ggLadder: [],
+    ggSmooth: false,
+    currency: "USD",
+  };
+}
+
+export function calculatorCanonicalSnapshot(rows: ValidVwRespondent[], includeNms: boolean): string {
+  return canonicalStudySnapshot({
+    vw: rows,
+    settings: calculatorSettings(includeNms),
+  });
 }
 
 export function analyzeCalculatorText(text: string): CalculatorResult {
@@ -48,7 +57,7 @@ export function analyzeCalculatorText(text: string): CalculatorResult {
   const vanWestendorp = analyzeVanWestendorp(valid, { convention: "original", crossingPick: "median" });
   const nms = parse.hasNms ? analyzeNms(valid, { weights: NMS_DEFAULT_WEIGHTS }) : null;
   const outliers = flagVwOutliers(valid);
-  const seed = seedFromCanonical(canonical(valid));
+  const seed = seedFromCanonical(calculatorCanonicalSnapshot(valid, Boolean(nms)));
   const bootstrap =
     valid.length < 15
       ? null
