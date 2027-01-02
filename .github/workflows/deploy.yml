@@ -1,0 +1,171 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - name: Resolve image SHA
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.sha }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/clintttaylor/pricing-research-studio:${{ steps.meta.outputs.sha }}
+            ghcr.io/clintttaylor/pricing-research-studio:main
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+
+      - name: Skip when Lightsail SSH secrets are not configured
+        id: gate
+        env:
+          LIGHTSAIL_SSH_HOST: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          LIGHTSAIL_SSH_USER: ${{ secrets.LIGHTSAIL_SSH_USER }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+        run: |
+          if [ -z "$LIGHTSAIL_SSH_HOST" ] || [ -z "$LIGHTSAIL_SSH_USER" ] || [ -z "$LIGHTSAIL_SSH_KEY" ]; then
+            echo "Skipping deploy: LIGHTSAIL_SSH_HOST, LIGHTSAIL_SSH_USER, and LIGHTSAIL_SSH_KEY are not configured yet."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          LIGHTSAIL_SSH_HOST: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          LIGHTSAIL_SSH_USER: ${{ secrets.LIGHTSAIL_SSH_USER }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$LIGHTSAIL_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            echo "Using Cloudflare Access SSH"
+            curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
+            chmod +x /usr/local/bin/cloudflared
+            cat > ~/.ssh/config <<EOF
+          Host lightsail
+            HostName ${LIGHTSAIL_SSH_HOST}
+            User ${LIGHTSAIL_SSH_USER}
+            IdentityFile ~/.ssh/id_ed25519
+            StrictHostKeyChecking accept-new
+            ProxyCommand cloudflared access ssh --hostname %h
+          EOF
+          elif [ -n "$CF_ACCESS_CLIENT_ID" ] || [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            echo "CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET must both be set to use Cloudflare Access SSH."
+            exit 1
+          else
+            echo "Using standard SSH"
+            cat > ~/.ssh/config <<EOF
+          Host lightsail
+            HostName ${LIGHTSAIL_SSH_HOST}
+            User ${LIGHTSAIL_SSH_USER}
+            IdentityFile ~/.ssh/id_ed25519
+            StrictHostKeyChecking accept-new
+          EOF
+          fi
+
+      - name: Sync Compose files and deploy
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          APP_SHA: ${{ needs.build.outputs.sha }}
+          GHCR_USER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            export TUNNEL_SERVICE_TOKEN_ID="$CF_ACCESS_CLIENT_ID"
+            export TUNNEL_SERVICE_TOKEN_SECRET="$CF_ACCESS_CLIENT_SECRET"
+          fi
+
+          ssh lightsail 'mkdir -p /opt/prs/scripts /opt/prs/deploy'
+          scp docker-compose.yml lightsail:/opt/prs/docker-compose.yml
+          scp -r deploy/. lightsail:/opt/prs/deploy/
+          scp scripts/restore-backup.sh scripts/backup-now.sh lightsail:/opt/prs/scripts/
+          ssh lightsail 'chmod 755 /opt/prs/deploy/remote-deploy.sh /opt/prs/deploy/backup/backup.sh /opt/prs/deploy/backup/restore.sh /opt/prs/scripts/restore-backup.sh /opt/prs/scripts/backup-now.sh'
+
+          printf '%s\n' "$GHCR_TOKEN" | ssh lightsail "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
+
+          ssh lightsail "NEW_TAG='${APP_SHA}' /opt/prs/deploy/remote-deploy.sh"
+
+      - name: Verify public health endpoint
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+        run: |
+          set -euo pipefail
+          url="${HEALTHCHECK_URL:-https://pricingresearchstudio.com/api/health}"
+          healthy=0
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+              body="$(curl -fsS \
+                -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
+                -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
+                "$url" || true)"
+            else
+              body="$(curl -fsS "$url" || true)"
+            fi
+            if printf '%s' "$body" | grep -q '"ok":true'; then
+              healthy=1
+              break
+            fi
+            sleep 6
+          done
+          if [ "$healthy" -ne 1 ]; then
+            echo "Public health check failed for ${url}; rolling back"
+            ssh lightsail 'set -eu; cd /opt/prs; previous="$(cat APP_TAG.previous 2>/dev/null || echo main)"; printf "%s\n" "$previous" > APP_TAG; if grep -q "^APP_TAG=" .env; then tmp="$(mktemp)"; awk -v tag="$previous" "BEGIN { done=0 } /^APP_TAG=/ { print \"APP_TAG=\" tag; done=1; next } { print } END { if (!done) print \"APP_TAG=\" tag }" .env > "$tmp"; mv "$tmp" .env; fi; docker compose pull app || true; docker compose up -d app'
+            exit 1
+          fi
+          echo "Public health check passed for ${url}"
