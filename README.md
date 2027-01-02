@@ -33,6 +33,17 @@ Optional Cloudflare Tunnel profile:
 POSTGRES_PASSWORD=replace-with-postgres-password docker compose --profile tunnel up --build
 ```
 
+## Production deploy and backups
+
+Pushes to `main` run CI, then the Deploy workflow builds `ghcr.io/clintttaylor/pricing-research-studio:<sha>` and `:main` and updates `/opt/prs` on Lightsail. Manual deploys use the Deploy workflow `workflow_dispatch` trigger. The host keeps `127.0.0.1:3000` loopback-only and rolls back if `/api/health` fails.
+
+Nightly encrypted Postgres dumps go to the private Cloudflare R2 bucket `prs-db-backups`. See [deploy/README.md](deploy/README.md) for the GitHub Actions secrets, `/opt/prs/.env` variables, `backup-now`, and restore steps.
+
+```bash
+./scripts/backup-now.sh
+RESTORE_CONFIRM=yes ./scripts/restore-backup.sh prs/YYYYMMDDTHHMMSSZ.dump.enc
+```
+
 ## Database
 
 Initial schema lives in `db/migrations/001_init.sql`. Apply migrations with:
